@@ -153,7 +153,7 @@ function isValidOverrideForItems(override, items) {
   if (!item.days.includes(originalDay.key)) return false;
   const start = toMinutes(override.start);
   const duration = toMinutes(item.end) - toMinutes(item.start);
-  return start >= dayStart && start + duration <= dayEnd;
+  return start >= dayStart && start % 15 === 0 && start + duration <= dayEnd;
 }
 
 function isValidWeeklyPlacement(placement) {
@@ -894,6 +894,10 @@ function moveOccurrence(occurrenceId, targetDayKey, requestedStart) {
   const occurrences = getWeekOccurrences();
   const occurrence = occurrences.find((entry) => entry.id === occurrenceId);
   if (!occurrence || !days.some((day) => day.key === targetDayKey)) return false;
+  if (!Number.isFinite(requestedStart)) {
+    showScheduleFeedback("Choose a valid time before rescheduling this meeting.", "error");
+    return false;
+  }
   const duration = toMinutes(occurrence.end) - toMinutes(occurrence.start);
   const start = Math.max(dayStart, Math.min(dayEnd - duration, Math.round(requestedStart / 15) * 15));
   const end = start + duration;

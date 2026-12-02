@@ -188,7 +188,7 @@
     if (!item.days.includes(originalDay)) return false;
     const start = timeToMinutes(override.start);
     const duration = timeToMinutes(item.end) - timeToMinutes(item.start);
-    return start >= 8 * 60 && start + duration <= 18 * 60;
+    return start >= 8 * 60 && start % 15 === 0 && start + duration <= 18 * 60;
   }
 
   function isValidWeeklyPlacement(placement, items) {
