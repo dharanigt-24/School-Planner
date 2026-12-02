@@ -1020,3 +1020,17 @@
     padding: 13px 11px;
   }
 }
+
+@media (max-width: 390px) {
+  .timetable-controls {
+    flex-wrap: wrap;
+  }
+
+  .week-navigation {
+    margin-left: auto;
+  }
+
+  .timetable-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

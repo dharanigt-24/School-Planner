@@ -261,6 +261,41 @@ function addTeacherConflict(conflicts, teacherId, dayKey, first, second, occurre
   });
 }
 
+function forEachOverlappingOccurrencePair(occurrences, getGroupKey, callback) {
+  const groupsByDay = new Map();
+  occurrences.forEach((occurrence, index) => {
+    const groupKey = getGroupKey(occurrence);
+    if (!groupKey) return;
+    let groupsByKey = groupsByDay.get(occurrence.dayKey);
+    if (!groupsByKey) {
+      groupsByKey = new Map();
+      groupsByDay.set(occurrence.dayKey, groupsByKey);
+    }
+    let group = groupsByKey.get(groupKey);
+    if (!group) {
+      group = [];
+      groupsByKey.set(groupKey, group);
+    }
+    group.push({
+      occurrence,
+      start: toMinutes(occurrence.start),
+      end: toMinutes(occurrence.end),
+      index,
+    });
+  });
+
+  groupsByDay.forEach((groupsByKey) => {
+    groupsByKey.forEach((group) => {
+      group.sort((first, second) => first.start - second.start || first.index - second.index);
+      group.forEach((first, index) => {
+        for (let nextIndex = index + 1; nextIndex < group.length && group[nextIndex].start < first.end; nextIndex += 1) {
+          callback(first, group[nextIndex]);
+        }
+      });
+    });
+  });
+}
+
 function findTeacherConflicts(occurrences) {
   const conflicts = [];
   occurrences.forEach((occurrence) => {
@@ -281,22 +316,19 @@ function findTeacherConflicts(occurrences) {
     });
   });
 
-  occurrences.forEach((first, index) => {
-    if (!first.item.teacherId || first.item.type !== "class") return;
-    occurrences.slice(index + 1).forEach((second) => {
-      if (second.item.teacherId !== first.item.teacherId || second.item.type !== "class" || second.dayKey !== first.dayKey) return;
-      if (toMinutes(first.start) < toMinutes(second.end) && toMinutes(first.end) > toMinutes(second.start)) {
-        addTeacherConflict(conflicts, first.item.teacherId, first.dayKey, {
-          title: first.item.name,
-          start: toMinutes(first.start),
-          end: toMinutes(first.end),
-        }, {
-          title: second.item.name,
-          start: toMinutes(second.start),
-          end: toMinutes(second.end),
-        }, [first.id, second.id]);
-      }
-    });
+  forEachOverlappingOccurrencePair(occurrences, (occurrence) => (
+    occurrence.item.type === "class" ? occurrence.item.teacherId : null
+  ), (first, second) => {
+    const teacherId = first.occurrence.item.teacherId;
+    addTeacherConflict(conflicts, teacherId, first.occurrence.dayKey, {
+      title: first.occurrence.item.name,
+      start: first.start,
+      end: first.end,
+    }, {
+      title: second.occurrence.item.name,
+      start: second.start,
+      end: second.end,
+    }, [first.occurrence.id, second.occurrence.id]);
   });
 
   return conflicts.sort((first, second) => days.findIndex((day) => day.key === first.dayKey)
@@ -339,26 +371,19 @@ function normalizeRoomLabel(location) {
 
 function findClassroomConflicts(occurrences) {
   const conflicts = [];
-  occurrences.forEach((first, index) => {
-    const roomLabel = normalizeRoomLabel(first.item.location);
-    if (!roomLabel) return;
-    occurrences.slice(index + 1).forEach((second) => {
-      if (first.dayKey !== second.dayKey || normalizeRoomLabel(second.item.location) !== roomLabel) return;
-      const firstStart = toMinutes(first.start);
-      const firstEnd = toMinutes(first.end);
-      const secondStart = toMinutes(second.start);
-      const secondEnd = toMinutes(second.end);
-      if (firstStart >= secondEnd || firstEnd <= secondStart) return;
-      const day = days.find((entry) => entry.key === first.dayKey);
-      conflicts.push({
-        type: "classroom",
-        roomLabel,
-        dayKey: first.dayKey,
-        start: Math.min(firstStart, secondStart),
-        end: Math.max(firstEnd, secondEnd),
-        occurrenceIds: [first.id, second.id],
-        message: `Room ${first.item.location} · ${day.label}: ${first.item.name} (${formatTime(first.start)}–${formatTime(first.end)}) overlaps ${second.item.name} (${formatTime(second.start)}–${formatTime(second.end)}).`,
-      });
+  forEachOverlappingOccurrencePair(occurrences, (occurrence) => normalizeRoomLabel(occurrence.item.location), (first, second) => {
+    const firstOccurrence = first.occurrence;
+    const secondOccurrence = second.occurrence;
+    const roomLabel = normalizeRoomLabel(firstOccurrence.item.location);
+    const day = days.find((entry) => entry.key === firstOccurrence.dayKey);
+    conflicts.push({
+      type: "classroom",
+      roomLabel,
+      dayKey: firstOccurrence.dayKey,
+      start: first.start,
+      end: Math.max(first.end, second.end),
+      occurrenceIds: [firstOccurrence.id, secondOccurrence.id],
+      message: `Room ${firstOccurrence.item.location} · ${day.label}: ${firstOccurrence.item.name} (${formatTime(firstOccurrence.start)}–${formatTime(firstOccurrence.end)}) overlaps ${secondOccurrence.item.name} (${formatTime(secondOccurrence.start)}–${formatTime(secondOccurrence.end)}).`,
     });
   });
   return conflicts.sort((first, second) => days.findIndex((day) => day.key === first.dayKey)
@@ -657,6 +682,8 @@ function createGeneratedOccurrence(meeting, dayKey, start) {
     dayKey,
     start: formatClock(start),
     end: formatClock(start + duration),
+    startMinute: start,
+    endMinute: start + duration,
     date: weekStart,
   };
 }
@@ -704,35 +731,52 @@ function findGeneratedTimetable() {
       sourceDayKey,
       currentDay: current?.day || sourceDayKey,
       currentStart: current?.start || item.start,
+      sourceDayIndex: days.findIndex((day) => day.key === sourceDayKey),
+      currentDayIndex: days.findIndex((day) => day.key === (current?.day || sourceDayKey)),
     };
   }));
   if (meetings.length === 0) return { error: "There are no class meetings available to schedule." };
 
+  const fixedByDay = new Map();
+  fixedOccurrences.forEach((occurrence) => {
+    let dayOccurrences = fixedByDay.get(occurrence.dayKey);
+    if (!dayOccurrences) {
+      dayOccurrences = [];
+      fixedByDay.set(occurrence.dayKey, dayOccurrences);
+    }
+    dayOccurrences.push({
+      start: toMinutes(occurrence.start),
+      end: toMinutes(occurrence.end),
+    });
+  });
+
   const workStart = toMinutes(teacherRules.workStart);
   const workEnd = toMinutes(teacherRules.workEnd);
+  const latestEnd = Math.min(workEnd, dayEnd);
+  const dayIndexByKey = new Map(days.map((day, index) => [day.key, index]));
   meetings.forEach((meeting) => {
     const duration = toMinutes(meeting.item.end) - toMinutes(meeting.item.start);
+    const currentStart = toMinutes(meeting.currentStart);
     meeting.candidates = [];
     teacherRules.allowedDays.forEach((dayKey) => {
-      if (!days.some((day) => day.key === dayKey)) return;
-      for (let start = workStart; start + duration <= Math.min(workEnd, dayEnd); start += 15) {
+      const dayIndex = dayIndexByKey.get(dayKey);
+      if (dayIndex === undefined) return;
+      for (let start = workStart; start + duration <= latestEnd; start += 15) {
         const occurrence = createGeneratedOccurrence(meeting, dayKey, start);
-        const overlapsFixed = fixedOccurrences.some((entry) => entry.dayKey === dayKey
-          && start < toMinutes(entry.end) && start + duration > toMinutes(entry.start));
+        const end = start + duration;
+        const overlapsFixed = (fixedByDay.get(dayKey) || []).some((entry) => start < entry.end && end > entry.start);
         if (overlapsFixed || getSubjectPeriodViolation(occurrence, dayKey, start, start + duration)
           || hasTeacherProfileBreakConflict(occurrence)) continue;
         const initialOccurrences = [...fixedOccurrences, occurrence];
-        if (getTeacherRuleViolation(occurrence, initialOccurrences, dayKey, start, start + duration)
-          || findTeacherConflicts([occurrence]).length > 0) continue;
-        const dayDistance = Math.abs(days.findIndex((day) => day.key === dayKey)
-          - days.findIndex((day) => day.key === meeting.currentDay));
-        const timeDistance = Math.abs(start - toMinutes(meeting.currentStart));
+        if (getTeacherRuleViolation(occurrence, initialOccurrences, dayKey, start, end)) continue;
+        const dayDistance = Math.abs(dayIndex - meeting.currentDayIndex);
+        const timeDistance = Math.abs(start - currentStart);
         const cost = (dayKey === meeting.currentDay ? 0 : 100000) + dayDistance * 1000 + timeDistance;
-        meeting.candidates.push({ dayKey, start, occurrence, cost });
+        meeting.candidates.push({ dayKey, dayIndex, start, end, occurrence, cost });
       }
     });
     meeting.candidates.sort((first, second) => first.cost - second.cost
-      || days.findIndex((day) => day.key === first.dayKey) - days.findIndex((day) => day.key === second.dayKey)
+      || first.dayIndex - second.dayIndex
       || first.start - second.start);
   });
   if (meetings.some((meeting) => meeting.candidates.length === 0)) {
@@ -740,7 +784,7 @@ function findGeneratedTimetable() {
   }
   meetings.sort((first, second) => first.candidates.length - second.candidates.length
     || first.item.id.localeCompare(second.item.id)
-    || days.findIndex((day) => day.key === first.sourceDayKey) - days.findIndex((day) => day.key === second.sourceDayKey));
+    || first.sourceDayIndex - second.sourceDayIndex);
 
   const placed = [];
   let searchSteps = 0;
@@ -752,15 +796,20 @@ function findGeneratedTimetable() {
     for (const candidate of meeting.candidates) {
       searchSteps += 1;
       if (searchSteps > searchLimit) return false;
-      if (placed.some((entry) => entry.item.id === meeting.item.id && entry.dayKey === candidate.dayKey)) continue;
-      const duration = toMinutes(meeting.item.end) - toMinutes(meeting.item.start);
-      const overlapsPlaced = [...fixedOccurrences, ...placed].some((entry) => entry.dayKey === candidate.dayKey
-        && candidate.start < toMinutes(entry.end) && candidate.start + duration > toMinutes(entry.start));
-      if (overlapsPlaced || getSubjectPeriodViolation(candidate.occurrence, candidate.dayKey, candidate.start, candidate.start + duration)
-        || hasTeacherProfileBreakConflict(candidate.occurrence)) continue;
+      let overlapsPlaced = false;
+      for (const entry of placed) {
+        const duplicatesDay = entry.item.id === meeting.item.id && entry.dayKey === candidate.dayKey;
+        const overlapsTime = entry.dayKey === candidate.dayKey
+          && candidate.start < entry.endMinute && candidate.end > entry.startMinute;
+        if (duplicatesDay || overlapsTime) {
+          overlapsPlaced = true;
+          break;
+        }
+      }
+      if (overlapsPlaced) continue;
+      // These slot-specific checks were handled when building candidates; only placed classes can change here.
       const currentOccurrences = [...fixedOccurrences, ...placed, candidate.occurrence];
-      if (getTeacherRuleViolation(candidate.occurrence, currentOccurrences, candidate.dayKey, candidate.start, candidate.start + duration)
-        || findTeacherConflicts([...placed, candidate.occurrence]).some((conflict) => conflict.occurrenceIds.includes(candidate.occurrence.id))) continue;
+      if (getTeacherRuleViolation(candidate.occurrence, currentOccurrences, candidate.dayKey, candidate.start, candidate.end)) continue;
       placed.push(candidate.occurrence);
       if (placeNext(index + 1)) return true;
       placed.pop();
