@@ -8,6 +8,15 @@ const initialSubjects = [
   { id: "subject-bio-204", name: "Cellular Biology", code: "BIO 204", department: "Biology", instructor: "Dr. Daniel Kim", credits: 3, description: "Examine the structures and processes that make life possible at the cellular level.", color: "gold" },
   { id: "subject-hist-130", name: "Modern World History", code: "HIST 130", department: "History", instructor: "Dr. Aisha Patel", credits: 2, description: "Connect major events and ideas that shaped the modern world.", color: "rose" },
 ];
+const periodDays = [
+  { key: "mon", label: "Monday" },
+  { key: "tue", label: "Tuesday" },
+  { key: "wed", label: "Wednesday" },
+  { key: "thu", label: "Thursday" },
+  { key: "fri", label: "Friday" },
+  { key: "sat", label: "Saturday" },
+  { key: "sun", label: "Sunday" },
+];
 
 const storageKey = "campus-subjects-v1";
 const subjectGrid = document.querySelector("#subject-grid");
@@ -19,11 +28,38 @@ const deleteSubjectDialog = document.querySelector("#delete-subject-dialog");
 const subjectForm = document.querySelector("#subject-form");
 const feedback = document.querySelector("#subject-feedback");
 const formError = document.querySelector("#subject-form-error");
+const periodRestrictionEnabled = document.querySelector("#subject-period-enabled");
+const periodRestrictionControls = document.querySelector("#subject-period-controls");
 let subjects = initialSubjects.map((subject) => ({ ...subject }));
 let selectedSubjectId = initialSubjects[0].id;
 let editingSubjectId = null;
 let deletingSubjectId = null;
 let subjectIdSequence = 0;
+
+function periodTimeToMinutes(value) {
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+function formatPeriodTime(value) {
+  const totalMinutes = periodTimeToMinutes(value);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${hours % 12 || 12}:${String(minutes).padStart(2, "0")} ${hours >= 12 ? "PM" : "AM"}`;
+}
+
+function isValidPeriodRestriction(restriction) {
+  return restriction && Array.isArray(restriction.days) && restriction.days.length > 0
+    && restriction.days.every((day) => periodDays.some((entry) => entry.key === day))
+    && new Set(restriction.days).size === restriction.days.length
+    && typeof restriction.start === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(restriction.start)
+    && typeof restriction.end === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(restriction.end)
+    && periodTimeToMinutes(restriction.start) >= 8 * 60
+    && periodTimeToMinutes(restriction.end) <= 18 * 60
+    && periodTimeToMinutes(restriction.start) % 15 === 0
+    && periodTimeToMinutes(restriction.end) % 15 === 0
+    && periodTimeToMinutes(restriction.start) < periodTimeToMinutes(restriction.end);
+}
 
 function showFeedback(message, type) {
   feedback.replaceChildren(document.createTextNode(message));
@@ -49,7 +85,8 @@ function isValidSubject(subject) {
     && typeof subject.instructor === "string" && subject.instructor.length <= 60
     && Number.isInteger(subject.credits) && subject.credits >= 1 && subject.credits <= 12
     && typeof subject.description === "string" && subject.description.length <= 240
-    && ["lilac", "blue", "mint", "peach", "gold", "rose"].includes(subject.color);
+    && ["lilac", "blue", "mint", "peach", "gold", "rose"].includes(subject.color)
+    && (subject.periodRestriction === undefined || subject.periodRestriction === null || isValidPeriodRestriction(subject.periodRestriction));
 }
 
 function isValidSavedState(saved) {
@@ -204,10 +241,15 @@ function renderDetails() {
 
   const rows = document.createElement("div");
   rows.className = "subject-detail-rows";
+  const periodRestriction = subject.periodRestriction;
+  const allowedPeriods = periodRestriction
+    ? `${periodRestriction.days.map((key) => periodDays.find((day) => day.key === key).label).join(", ")} · ${formatPeriodTime(periodRestriction.start)}–${formatPeriodTime(periodRestriction.end)}`
+    : "Any day and time";
   rows.append(
     createDetailRow("Department", subject.department),
     createDetailRow("Instructor", subject.instructor),
     createDetailRow("Credits", `${subject.credits} ${subject.credits === 1 ? "credit" : "credits"}`),
+    createDetailRow("Allowed periods", allowedPeriods),
   );
 
   const actions = document.createElement("div");
@@ -278,7 +320,16 @@ function openSubjectDialog(subject) {
     document.querySelector("#subject-credits").value = String(subject.credits);
     document.querySelector("#subject-color").value = subject.color;
     document.querySelector("#subject-description").value = subject.description;
+    if (subject.periodRestriction) {
+      periodRestrictionEnabled.checked = true;
+      document.querySelectorAll('input[name="periodDays"]').forEach((input) => {
+        input.checked = subject.periodRestriction.days.includes(input.value);
+      });
+      document.querySelector("#subject-period-start").value = subject.periodRestriction.start;
+      document.querySelector("#subject-period-end").value = subject.periodRestriction.end;
+    }
   }
+  periodRestrictionControls.hidden = !periodRestrictionEnabled.checked;
   subjectDialog.showModal();
   document.querySelector("#subject-name").focus();
 }
@@ -290,6 +341,9 @@ function openDeleteDialog(subject) {
 }
 
 document.querySelector("#add-subject-button").addEventListener("click", () => openSubjectDialog());
+periodRestrictionEnabled.addEventListener("change", () => {
+  periodRestrictionControls.hidden = !periodRestrictionEnabled.checked;
+});
 document.querySelector("#subject-search").addEventListener("input", renderCatalog);
 document.querySelector("#department-filter").addEventListener("change", renderCatalog);
 document.querySelector("#confirm-delete-subject").addEventListener("click", () => {
@@ -321,6 +375,22 @@ subjectForm.addEventListener("submit", (event) => {
     return;
   }
 
+  let periodRestriction = null;
+  if (periodRestrictionEnabled.checked) {
+    periodRestriction = {
+      days: formData.getAll("periodDays").map(String),
+      start: String(formData.get("periodStart")),
+      end: String(formData.get("periodEnd")),
+    };
+    if (!isValidPeriodRestriction(periodRestriction)) {
+      formError.textContent = "Choose at least one weekday and a valid time window between 8:00 AM and 6:00 PM.";
+      formError.hidden = false;
+      const selectedDays = periodRestriction.days.length > 0;
+      document.querySelector(selectedDays ? "#subject-period-start" : 'input[name="periodDays"]').focus();
+      return;
+    }
+  }
+
   const subject = {
     id: editingSubjectId || `subject-${Date.now()}-${++subjectIdSequence}`,
     name: String(formData.get("name")).trim(),
@@ -330,6 +400,7 @@ subjectForm.addEventListener("submit", (event) => {
     credits: Number(formData.get("credits")),
     description: String(formData.get("description")).trim(),
     color: String(formData.get("color")),
+    periodRestriction,
   };
   const wasEditing = Boolean(editingSubjectId);
   const nextSubjects = wasEditing

@@ -185,6 +185,26 @@
         </div>
         <label for="subject-description">Description <span class="subject-label-optional">optional</span></label>
         <textarea id="subject-description" name="description" rows="3" placeholder="A short overview of what students will study..." maxlength="240"></textarea>
+        <fieldset class="subject-period-restriction">
+          <legend>Subject period restriction</legend>
+          <label class="subject-period-toggle"><input id="subject-period-enabled" name="periodRestrictionEnabled" type="checkbox" /> Limit scheduling to selected days and one daily time window</label>
+          <div class="subject-period-controls" id="subject-period-controls" hidden>
+            <p class="subject-period-help">The same time window applies to every selected day.</p>
+            <div class="subject-day-options" role="group" aria-label="Allowed days">
+              <label><input name="periodDays" type="checkbox" value="mon" /> Mon</label>
+              <label><input name="periodDays" type="checkbox" value="tue" /> Tue</label>
+              <label><input name="periodDays" type="checkbox" value="wed" /> Wed</label>
+              <label><input name="periodDays" type="checkbox" value="thu" /> Thu</label>
+              <label><input name="periodDays" type="checkbox" value="fri" /> Fri</label>
+              <label><input name="periodDays" type="checkbox" value="sat" /> Sat</label>
+              <label><input name="periodDays" type="checkbox" value="sun" /> Sun</label>
+            </div>
+            <div class="subject-form-grid">
+              <div><label for="subject-period-start">Allowed from</label><input id="subject-period-start" name="periodStart" type="time" min="08:00" max="18:00" step="900" value="08:00" /></div>
+              <div><label for="subject-period-end">Allowed until</label><input id="subject-period-end" name="periodEnd" type="time" min="08:00" max="18:00" step="900" value="18:00" /></div>
+            </div>
+          </div>
+        </fieldset>
         <p class="subject-form-error" id="subject-form-error" role="alert" hidden></p>
         <button class="button button-primary dialog-submit" type="submit"><span id="subject-submit-label">Add subject</span><span aria-hidden="true">→</span></button>
       </form>

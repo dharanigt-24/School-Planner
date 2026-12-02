@@ -24,6 +24,7 @@ const scheduleItems = [
 
 const dayStart = 8 * 60;
 const dayEnd = 18 * 60;
+const subjectStorageKey = "campus-subjects-v1";
 const teacherSchedules = window.CAMPUS_TEACHER_SCHEDULES;
 const teacherRules = window.CAMPUS_TEACHER_RULES;
 const grid = document.querySelector("#timetable-grid");
@@ -36,6 +37,9 @@ const teacherConflictList = document.querySelector("#teacher-conflict-list");
 const classroomConflictsRegion = document.querySelector("#classroom-conflicts");
 const classroomConflictTitle = document.querySelector("#classroom-conflicts-title");
 const classroomConflictList = document.querySelector("#classroom-conflict-list");
+const subjectPeriodConflictsRegion = document.querySelector("#subject-period-conflicts");
+const subjectPeriodConflictTitle = document.querySelector("#subject-period-conflicts-title");
+const subjectPeriodConflictList = document.querySelector("#subject-period-conflict-list");
 const today = new Date();
 const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 const currentMonday = new Date(todayStart);
@@ -45,6 +49,8 @@ let weekStart = new Date(currentMonday);
 let selectedOccurrenceId = null;
 let scheduleOverrides = [];
 let pointerDrag = null;
+let subjectPeriodRestrictions = new Map();
+let subjectPeriodRulesAvailable = true;
 
 function toMinutes(value) {
   const [hours, minutes] = value.split(":").map(Number);
@@ -250,6 +256,16 @@ function renderClassroomConflicts(conflicts) {
   }));
 }
 
+function renderSubjectPeriodConflicts(conflicts) {
+  subjectPeriodConflictsRegion.hidden = conflicts.length === 0;
+  subjectPeriodConflictTitle.textContent = `${conflicts.length} subject period restriction ${conflicts.length === 1 ? "violation" : "violations"} detected`;
+  subjectPeriodConflictList.replaceChildren(...conflicts.map((conflict) => {
+    const item = document.createElement("li");
+    item.textContent = conflict.message;
+    return item;
+  }));
+}
+
 function normalizeRoomLabel(location) {
   return location.trim().replace(/\s+/g, " ").toLowerCase();
 }
@@ -285,6 +301,90 @@ function getRoomConflict(occurrence, occurrences, targetDayKey, start, end) {
   return occurrences.find((entry) => entry.id !== occurrence.id && entry.dayKey === targetDayKey
     && normalizeRoomLabel(entry.item.location) === roomLabel
     && start < toMinutes(entry.end) && end > toMinutes(entry.start));
+}
+
+function isValidSubjectPeriodRestriction(restriction) {
+  const validTime = (value) => typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+    && toMinutes(value) >= dayStart && toMinutes(value) <= dayEnd && toMinutes(value) % 15 === 0;
+  return restriction && Array.isArray(restriction.days) && restriction.days.length > 0
+    && restriction.days.every((key) => days.some((day) => day.key === key))
+    && new Set(restriction.days).size === restriction.days.length
+    && validTime(restriction.start) && validTime(restriction.end)
+    && toMinutes(restriction.start) < toMinutes(restriction.end);
+}
+
+function loadSubjectPeriodRestrictions() {
+  subjectPeriodRulesAvailable = true;
+  subjectPeriodRestrictions = new Map();
+  let serialized;
+  try {
+    serialized = window.localStorage.getItem(subjectStorageKey);
+  } catch (error) {
+    console.error("Could not read subject period restrictions.", error);
+    subjectPeriodRulesAvailable = false;
+    showScheduleFeedback("Subject period restrictions could not be read. Rescheduling classes is unavailable.", "error");
+    return;
+  }
+  if (!serialized) {
+    subjectPeriodRestrictions = new Map();
+    return;
+  }
+
+  let saved;
+  try {
+    saved = JSON.parse(serialized);
+  } catch (error) {
+    console.error("Saved subject data is not valid JSON.", error);
+    subjectPeriodRulesAvailable = false;
+    showScheduleFeedback("Subject period restrictions could not be loaded. Rescheduling classes is unavailable.", "error");
+    return;
+  }
+  const valid = saved && saved.version === 1 && Array.isArray(saved.subjects)
+    && saved.subjects.every((subject) => subject && typeof subject.code === "string" && subject.code.trim()
+      && (subject.periodRestriction == null || isValidSubjectPeriodRestriction(subject.periodRestriction)))
+    && new Set(saved.subjects.map((subject) => subject.code.trim().toLowerCase())).size === saved.subjects.length;
+  if (!valid) {
+    console.error("Saved subject period restrictions did not match the expected format.");
+    subjectPeriodRulesAvailable = false;
+    showScheduleFeedback("Saved subject period restrictions have an unsupported format. Rescheduling classes is unavailable.", "error");
+    return;
+  }
+  subjectPeriodRestrictions = new Map(saved.subjects
+    .filter((subject) => subject.periodRestriction)
+    .map((subject) => [subject.code.trim().toLowerCase(), subject.periodRestriction]));
+}
+
+function getSubjectPeriodViolation(occurrence, targetDayKey, start, end) {
+  if (occurrence.item.type !== "class") return null;
+  if (!subjectPeriodRulesAvailable) return "Subject period restrictions could not be loaded; class rescheduling is unavailable.";
+  const restriction = subjectPeriodRestrictions.get(occurrence.item.code.trim().toLowerCase());
+  if (!restriction) return null;
+  const allowedDays = restriction.days.map((key) => days.find((day) => day.key === key).label).join(", ");
+  if (!restriction.days.includes(targetDayKey)) {
+    return `${occurrence.item.code} is restricted to ${allowedDays}.`;
+  }
+  if (start < toMinutes(restriction.start) || end > toMinutes(restriction.end)) {
+    return `${occurrence.item.code} is restricted to ${formatTime(restriction.start)}–${formatTime(restriction.end)}.`;
+  }
+  return null;
+}
+
+function findSubjectPeriodConflicts(occurrences) {
+  const conflicts = [];
+  occurrences.forEach((occurrence) => {
+    const violation = getSubjectPeriodViolation(occurrence, occurrence.dayKey, toMinutes(occurrence.start), toMinutes(occurrence.end));
+    if (!violation || !subjectPeriodRulesAvailable) return;
+    const day = days.find((entry) => entry.key === occurrence.dayKey);
+    conflicts.push({
+      type: "subject",
+      dayKey: occurrence.dayKey,
+      start: toMinutes(occurrence.start),
+      occurrenceIds: [occurrence.id],
+      message: `${occurrence.item.code} · ${day.label}: ${occurrence.item.name} (${formatTime(occurrence.start)}–${formatTime(occurrence.end)}) violates its subject period restriction. ${violation}`,
+    });
+  });
+  return conflicts.sort((first, second) => days.findIndex((day) => day.key === first.dayKey)
+    - days.findIndex((day) => day.key === second.dayKey) || first.start - second.start);
 }
 
 function loadScheduleOverrides() {
@@ -347,6 +447,11 @@ function moveOccurrence(occurrenceId, targetDayKey, requestedStart) {
   const start = Math.max(dayStart, Math.min(dayEnd - duration, Math.round(requestedStart / 15) * 15));
   const end = start + duration;
   if (targetDayKey === occurrence.dayKey && start === toMinutes(occurrence.start)) return true;
+  const subjectPeriodViolation = getSubjectPeriodViolation(occurrence, targetDayKey, start, end);
+  if (subjectPeriodViolation) {
+    showScheduleFeedback(subjectPeriodViolation, "error");
+    return false;
+  }
   const roomConflict = getRoomConflict(occurrence, occurrences, targetDayKey, start, end);
   if (roomConflict) {
     showScheduleFeedback(`The room ${occurrence.item.location} is already booked for ${roomConflict.item.name} (${formatTime(roomConflict.start)}–${formatTime(roomConflict.end)}).`, "error");
@@ -457,13 +562,14 @@ function createEventButton(occurrence, conflicts = []) {
   button.type = "button";
   button.className = `timetable-event event-${item.type}`;
   button.setAttribute("aria-pressed", String(occurrenceId === selectedOccurrenceId));
-  const conflictLabel = conflicts.map((conflict) => ` ${conflict.type === "classroom" ? "Classroom double-booking" : "Teacher scheduling"} conflict: ${conflict.message}`).join("");
+  const conflictLabel = conflicts.map((conflict) => ` ${conflict.type === "classroom" ? "Classroom double-booking" : conflict.type === "subject" ? "Subject period restriction" : "Teacher scheduling"} conflict: ${conflict.message}`).join("");
   button.setAttribute("aria-label", `${item.name}, ${day.label} ${new Intl.DateTimeFormat("en", { month: "long", day: "numeric" }).format(date)}, ${formatTime(start)} to ${formatTime(end)}, ${item.location}. Use arrow keys to reschedule.${conflictLabel}`);
   button.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown ArrowLeft ArrowRight");
   button.dataset.occurrence = occurrenceId;
   if (conflicts.length) {
     if (conflicts.some((conflict) => conflict.type === "teacher")) button.classList.add("teacher-conflict");
     if (conflicts.some((conflict) => conflict.type === "classroom")) button.classList.add("classroom-conflict");
+    if (conflicts.some((conflict) => conflict.type === "subject")) button.classList.add("subject-period-conflict");
     button.title = conflicts.map((conflict) => conflict.message).join("\n");
   }
   button.style.top = `${toMinutes(start) - dayStart}px`;
@@ -563,8 +669,10 @@ function renderTimetable() {
   const occurrences = getWeekOccurrences();
   const teacherConflicts = findTeacherConflicts(occurrences);
   const classroomConflicts = findClassroomConflicts(occurrences);
+  const subjectPeriodConflicts = findSubjectPeriodConflicts(occurrences);
   renderTeacherConflicts(teacherConflicts);
   renderClassroomConflicts(classroomConflicts);
+  renderSubjectPeriodConflicts(subjectPeriodConflicts);
   if (!occurrences.some((occurrence) => occurrence.id === selectedOccurrenceId)) {
     selectedOccurrenceId = occurrences[0]?.id || null;
   }
@@ -599,6 +707,7 @@ function renderTimetable() {
     dayOccurrences.forEach((occurrence) => {
       const occurrenceConflicts = teacherConflicts.filter((conflict) => conflict.occurrenceIds.includes(occurrence.id));
       occurrenceConflicts.push(...classroomConflicts.filter((conflict) => conflict.occurrenceIds.includes(occurrence.id)));
+      occurrenceConflicts.push(...subjectPeriodConflicts.filter((conflict) => conflict.occurrenceIds.includes(occurrence.id)));
       column.append(createEventButton(occurrence, occurrenceConflicts));
     });
     grid.append(column);
@@ -667,5 +776,6 @@ document.querySelector("#current-week").addEventListener("click", () => {
 });
 
 loadScheduleOverrides();
+loadSubjectPeriodRestrictions();
 renderSummary();
 renderTimetable();

@@ -340,7 +340,8 @@
 }
 
 .timetable-event.teacher-conflict,
-.timetable-event.classroom-conflict {
+.timetable-event.classroom-conflict,
+.timetable-event.subject-period-conflict {
   border-color: #d9877d;
   box-shadow: inset 0 0 0 1px #d9877d;
 }

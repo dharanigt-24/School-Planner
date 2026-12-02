@@ -457,6 +457,69 @@
   line-height: 1.5;
 }
 
+.subject-period-restriction {
+  margin: 15px 0 0;
+  padding: 10px 12px 12px;
+  border: 1px solid #e8e7f0;
+  border-radius: 9px;
+}
+
+.subject-period-restriction legend {
+  padding: 0 5px;
+  color: #55566b;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.subject-dialog .subject-period-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 0;
+  color: #66687b;
+  font-weight: 600;
+}
+
+.subject-dialog input[type="checkbox"] {
+  width: 15px;
+  min-height: 15px;
+  margin: 0;
+  padding: 0;
+  accent-color: #8066e1;
+}
+
+.subject-period-controls[hidden] {
+  display: none;
+}
+
+.subject-period-help {
+  margin: 12px 0 7px;
+  color: #89899a;
+  font-size: 10px;
+}
+
+.subject-day-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 13px;
+}
+
+.subject-dialog .subject-day-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  font-size: 10px;
+}
+
+.subject-period-controls .subject-form-grid {
+  margin-top: 5px;
+}
+
+.subject-dialog .subject-period-controls label[for] {
+  margin-top: 10px;
+}
+
 .subject-dialog input:focus,
 .subject-dialog textarea:focus,
 .subject-dialog select:focus {
