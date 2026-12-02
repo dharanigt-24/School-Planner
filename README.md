@@ -3,6 +3,7 @@
 A lightweight campus planner built with HTML, CSS, and JavaScript.
 
 - Open `index.html` for the student dashboard.
+- On the dashboard, enter grade average, attendance, and assignment-completion percentages to calculate an equally weighted academic score. Score snapshots are saved in browser storage, with one history entry per day. Separate school-efficiency indicators use the current timetable and resource inventory; teacher capacity uses the 16-hour weekly limit, and room utilization is limited to weekday locations listed in the timetable rather than the full campus.
 - Open `buildings.html` to browse campus buildings, filter classrooms, view room details, and create, edit, or delete rooms.
 - Open `resources.html` to track equipment and supply quantities, search or filter inventory, and assign resources to campus buildings and rooms.
 - Open `teachers.html` to browse teacher profiles, search departments, and view weekly office-hour availability.

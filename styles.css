@@ -676,6 +676,239 @@ h1 {
   align-items: stretch;
 }
 
+.performance-panel,
+.efficiency-panel {
+  align-self: start;
+}
+
+.metrics-edit-button {
+  padding: 7px 10px;
+  border: 1px solid #e8e4f6;
+  border-radius: 7px;
+  background: #f8f6ff;
+  color: #765de0;
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.metrics-edit-button:hover {
+  background: #efebff;
+}
+
+.performance-score-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 18px 0 16px;
+}
+
+.performance-score {
+  display: grid;
+  min-width: 76px;
+  justify-items: center;
+  gap: 2px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: #f6f3ff;
+}
+
+.performance-score strong {
+  color: #715bd0;
+  font-family: Manrope, sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -.8px;
+  line-height: 1.1;
+}
+
+.performance-score span {
+  color: #9291a5;
+  font-size: 8px;
+}
+
+.performance-formula {
+  margin: 0;
+  color: #77798d;
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.performance-components {
+  display: grid;
+  gap: 11px;
+}
+
+.performance-component > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #77798d;
+  font-size: 9px;
+}
+
+.performance-component strong {
+  color: #4f5065;
+  font-size: 9px;
+}
+
+.metric-track {
+  height: 5px;
+  overflow: hidden;
+  margin-top: 6px;
+  border-radius: 5px;
+  background: #f0eef7;
+}
+
+.metric-track span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8b74e6, #b5a4f3);
+  transition: width .25s ease;
+}
+
+.performance-history {
+  margin-top: 17px;
+  padding-top: 12px;
+  border-top: 1px solid #f0f0f5;
+}
+
+.history-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #76788b;
+  font-size: 8px;
+}
+
+.history-heading strong {
+  color: #55566a;
+  font-size: 9px;
+}
+
+.history-heading span {
+  text-align: right;
+}
+
+.score-history {
+  display: flex;
+  height: 48px;
+  align-items: end;
+  gap: 7px;
+  margin-top: 9px;
+}
+
+.score-history-bar {
+  position: relative;
+  width: 100%;
+  max-width: 35px;
+  height: var(--score-height, 4px);
+  min-height: 4px;
+  border-radius: 4px 4px 2px 2px;
+  background: #a28fe9;
+}
+
+.score-history-bar:last-child {
+  background: #735cda;
+}
+
+.score-history-empty {
+  align-self: center;
+  color: #a0a2b0;
+  font-size: 8px;
+}
+
+.efficiency-intro {
+  margin: 12px 0 14px;
+  color: #9294a4;
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+.efficiency-live {
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: #eef8f3;
+  color: #5b9c7d;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: .45px;
+  white-space: nowrap;
+}
+
+.efficiency-metrics {
+  display: grid;
+  gap: 12px;
+}
+
+.efficiency-metric {
+  min-width: 0;
+}
+
+.efficiency-metric-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.efficiency-metric-heading span {
+  color: #77798d;
+  font-size: 9px;
+}
+
+.efficiency-metric-heading strong {
+  color: #4e5064;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.efficiency-metric-detail {
+  margin: 4px 0 0;
+  color: #9b9dad;
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+.efficiency-metric .metric-track {
+  margin-top: 5px;
+}
+
+.efficiency-metric .metric-track span {
+  background: linear-gradient(90deg, #73bfa2, #a4d8c0);
+}
+
+.efficiency-note {
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid #f0f0f5;
+  color: #9698a8;
+  font-size: 8px;
+  line-height: 1.6;
+}
+
+.metrics-feedback {
+  margin: 10px 0 0;
+  color: #a35454;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.performance-dialog-copy {
+  margin: -12px 0 18px;
+  color: #9294a4;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.metrics-form-grid {
+  display: grid;
+  gap: 14px;
+}
+
 .panel {
   min-width: 0;
   padding: 19px 19px 16px;
@@ -1326,6 +1559,20 @@ h1 {
 .dialog-submit {
   width: 100%;
   margin-top: 22px;
+}
+
+@media (max-width: 620px) {
+  .performance-score-row {
+    align-items: flex-start;
+  }
+
+  .performance-formula {
+    padding-top: 4px;
+  }
+
+  .metrics-form-grid {
+    gap: 11px;
+  }
 }
 
 @media (min-width: 1500px) {

@@ -136,12 +136,56 @@
             </article>
             <article class="stat-card">
               <div class="stat-top"><span class="stat-icon icon-blue"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/></svg></span><span class="stat-trend trend-green">+4% <span>this month</span></span></div>
-              <p class="stat-value">96<span class="stat-unit">%</span></p><p class="stat-label">Attendance rate</p>
-              <div class="attendance-track"><span></span></div><p class="progress-caption">You're doing amazing!</p>
+              <p class="stat-value"><span id="dashboard-attendance-value">—</span><span class="stat-unit" id="dashboard-attendance-unit" hidden>%</span></p><p class="stat-label">Attendance rate</p>
+              <div class="attendance-track"><span id="dashboard-attendance-bar"></span></div><p class="progress-caption" id="dashboard-attendance-caption">Enter your metrics to track attendance.</p>
             </article>
           </section>
 
           <div class="content-grid">
+            <section class="panel performance-panel" id="progress" aria-labelledby="performance-title">
+              <div class="panel-heading">
+                <div><h2 id="performance-title">Academic performance</h2><p>Equal-weight score from your latest inputs</p></div>
+                <button class="metrics-edit-button" id="edit-performance" type="button">Update scores</button>
+              </div>
+              <div class="performance-score-row">
+                <div class="performance-score" aria-live="polite">
+                  <strong id="performance-score">Not set</strong>
+                  <span>out of 100</span>
+                </div>
+                <p class="performance-formula">Score = (grade average + attendance + assignment completion) ÷ 3</p>
+              </div>
+              <div class="performance-components" id="performance-components">
+                <div class="performance-component" data-metric="gradeAverage">
+                  <div><span>Grade average</span><strong id="grade-average-value">Not entered</strong></div>
+                  <div class="metric-track" hidden><span></span></div>
+                </div>
+                <div class="performance-component" data-metric="attendanceRate">
+                  <div><span>Attendance</span><strong id="performance-attendance-value">Not entered</strong></div>
+                  <div class="metric-track" hidden><span></span></div>
+                </div>
+                <div class="performance-component" data-metric="assignmentCompletion">
+                  <div><span>Assignment completion</span><strong id="assignment-completion-value">Not entered</strong></div>
+                  <div class="metric-track" hidden><span></span></div>
+                </div>
+              </div>
+              <div class="performance-history">
+                <div class="history-heading"><strong>Score history</strong><span id="performance-updated">No score saved yet</span></div>
+                <div class="score-history" id="performance-history" aria-label="Score history"></div>
+              </div>
+              <p class="metrics-feedback" id="performance-feedback" role="status" hidden></p>
+            </section>
+
+            <section class="panel efficiency-panel" id="efficiency" aria-labelledby="efficiency-title">
+              <div class="panel-heading">
+                <div><h2 id="efficiency-title">School efficiency</h2><p>Operational indicators, not a combined score</p></div>
+                <span class="efficiency-live">CURRENT PLAN</span>
+              </div>
+              <p class="efficiency-intro">Based on this week's timetable and your resource inventory. Each indicator is shown separately.</p>
+              <div class="efficiency-metrics" id="efficiency-metrics"></div>
+              <p class="efficiency-note">Conflict checks include overlapping timetable meetings, teacher schedule overlaps, and saved subject-period rules. Teacher capacity uses the 16-hour weekly teaching limit for teachers assigned in the timetable. Room utilization covers only distinct weekday locations in the timetable, using an 8 AM–6 PM school day; it is not a campus-wide room inventory measure. Assigned resources are inventory records with a building assignment.</p>
+              <p class="metrics-feedback" id="efficiency-feedback" role="status" hidden></p>
+            </section>
+
             <section class="panel schedule-panel" id="schedule">
               <div class="panel-heading">
                 <div><h2>This week's schedule</h2><p>Your classes at a glance</p></div>
@@ -214,7 +258,7 @@
               <button class="view-all-button" type="button" id="show-all-tasks">View all assignments <span aria-hidden="true">→</span></button>
             </section>
 
-            <section class="panel focus-panel" id="progress">
+            <section class="panel focus-panel" id="weekly-focus">
               <div class="panel-heading">
                 <div><h2>Your weekly focus</h2><p>Small progress is still progress</p></div>
                 <span class="focus-badge">THIS WEEK</span>
@@ -257,6 +301,25 @@
         <button class="button button-primary dialog-submit" type="submit">Add assignment <span aria-hidden="true">→</span></button>
       </form>
     </dialog>
+    <dialog class="task-dialog performance-dialog" id="performance-dialog" aria-labelledby="performance-dialog-title">
+      <form method="dialog" class="dialog-close-form"><button class="dialog-close" aria-label="Close dialog">×</button></form>
+      <form id="performance-form">
+        <p class="eyebrow">ACADEMIC SNAPSHOT</p>
+        <h2 id="performance-dialog-title">Update your metrics</h2>
+        <p class="performance-dialog-copy">Enter percentages from 0 to 100. Your score weights all three values equally.</p>
+        <div class="metrics-form-grid">
+          <div><label for="grade-average-input">Grade average (%)</label><input id="grade-average-input" name="gradeAverage" type="number" min="0" max="100" step="0.1" required /></div>
+          <div><label for="attendance-input">Attendance (%)</label><input id="attendance-input" name="attendanceRate" type="number" min="0" max="100" step="0.1" required /></div>
+          <div><label for="assignment-completion-input">Assignment completion (%)</label><input id="assignment-completion-input" name="assignmentCompletion" type="number" min="0" max="100" step="0.1" required /></div>
+        </div>
+        <button class="button button-primary dialog-submit" type="submit">Save metrics <span aria-hidden="true">→</span></button>
+      </form>
+    </dialog>
     <script src="script.js"></script>
+    <script src="campus-data.js"></script>
+    <script src="campus-schedule-data.js"></script>
+    <script src="campus-resource-data.js"></script>
+    <script src="teacher-schedules.js"></script>
+    <script src="school-metrics.js"></script>
   </body>
 </html>
