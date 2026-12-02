@@ -146,9 +146,13 @@
               </div>
             </div>
             <p class="timetable-feedback" id="timetable-feedback" role="status" aria-live="polite" hidden></p>
-            <section class="teacher-conflicts" id="teacher-conflicts" aria-live="polite" aria-labelledby="teacher-conflicts-title" hidden>
+            <section class="schedule-conflicts" id="teacher-conflicts" aria-live="polite" aria-labelledby="teacher-conflicts-title" hidden>
               <strong id="teacher-conflicts-title"></strong>
               <ul id="teacher-conflict-list"></ul>
+            </section>
+            <section class="schedule-conflicts" id="classroom-conflicts" aria-live="polite" aria-labelledby="classroom-conflicts-title" hidden>
+              <strong id="classroom-conflicts-title"></strong>
+              <ul id="classroom-conflict-list"></ul>
             </section>
             <div class="timetable-scroll" tabindex="0" aria-label="Weekly timetable grid. Scroll horizontally to view all days.">
               <div class="timetable-grid" id="timetable-grid" role="group" aria-label="Weekly timetable" aria-describedby="timetable-hint"></div>
@@ -157,7 +161,7 @@
               <span><i class="current-day-dot"></i>Today</span>
               <span>Times shown in your local timezone</span>
             </div>
-            <p class="timetable-hint" id="timetable-hint">Drag a block or use the arrow keys to move it by 15 minutes. Teacher rules: Monday–Friday, 8:00 AM–5:00 PM; up to 4 teaching hours per day and 16 per week; leave 15 minutes between classes. Teacher classes and office hours are unavailable. Room conflicts are checked by the current location label.</p>
+            <p class="timetable-hint" id="timetable-hint">Drag a block or use the arrow keys to move it by 15 minutes. Teacher rules: Monday–Friday, 8:00 AM–5:00 PM; up to 4 teaching hours per day and 16 per week; leave 15 minutes between classes. Teacher classes and office hours are unavailable. Classroom conflicts use the current location label.</p>
           </section>
 
           <section class="panel timetable-details" id="event-details" aria-label="Selected schedule item"></section>
