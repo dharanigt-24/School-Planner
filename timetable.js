@@ -170,6 +170,17 @@ function getTeacherRuleViolation(occurrence, occurrences, targetDayKey, start, e
   return null;
 }
 
+function normalizeRoomLabel(location) {
+  return location.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+function getRoomConflict(occurrence, occurrences, targetDayKey, start, end) {
+  const roomLabel = normalizeRoomLabel(occurrence.item.location);
+  return occurrences.find((entry) => entry.id !== occurrence.id && entry.dayKey === targetDayKey
+    && normalizeRoomLabel(entry.item.location) === roomLabel
+    && start < toMinutes(entry.end) && end > toMinutes(entry.start));
+}
+
 function loadScheduleOverrides() {
   let serialized;
   try {
@@ -230,6 +241,11 @@ function moveOccurrence(occurrenceId, targetDayKey, requestedStart) {
   const start = Math.max(dayStart, Math.min(dayEnd - duration, Math.round(requestedStart / 15) * 15));
   const end = start + duration;
   if (targetDayKey === occurrence.dayKey && start === toMinutes(occurrence.start)) return true;
+  const roomConflict = getRoomConflict(occurrence, occurrences, targetDayKey, start, end);
+  if (roomConflict) {
+    showScheduleFeedback(`The room ${occurrence.item.location} is already booked for ${roomConflict.item.name} (${formatTime(roomConflict.start)}–${formatTime(roomConflict.end)}).`, "error");
+    return false;
+  }
   const conflict = occurrences.find((entry) => entry.id !== occurrenceId && entry.dayKey === targetDayKey
     && start < toMinutes(entry.end) && end > toMinutes(entry.start));
   if (conflict) {
