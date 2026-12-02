@@ -18,7 +18,11 @@
   const efficiencyFeedback = document.querySelector("#efficiency-feedback");
   const challengeFeedback = document.querySelector("#challenge-feedback");
   const performanceData = { value: null };
-  const challengeState = { completedLevels: [], canPersist: true };
+  const challengeState = { completedLevels: [], manualCompletion: false, canPersist: true };
+  let challengeView = "active";
+  let challengeViewBeforeRestart = "active";
+  let restartingCompletedRun = false;
+  let latestChallengeMetrics = null;
   const metricFields = [
     { key: "gradeAverage", valueId: "grade-average-value", label: "Grade average" },
     { key: "attendanceRate", valueId: "performance-attendance-value", label: "Attendance" },
@@ -41,13 +45,15 @@
   }
 
   function isValidChallengeState(state) {
-    return state && state.version === 1 && Array.isArray(state.completedLevels)
+    return state && [1, 2].includes(state.version) && Array.isArray(state.completedLevels)
       && state.completedLevels.length <= challengeIds.length
-      && state.completedLevels.every((id, index) => id === challengeIds[index]);
+      && state.completedLevels.every((id, index) => id === challengeIds[index])
+      && (state.version === 1 || typeof state.manualCompletion === "boolean");
   }
 
   function loadChallengeState() {
     challengeState.completedLevels = [];
+    challengeState.manualCompletion = false;
     challengeState.canPersist = true;
     const stored = readStoredValue(challengeStorageKey, "school management challenge progress");
     if (!stored.ok) {
@@ -76,7 +82,30 @@
       return;
     }
     challengeState.completedLevels = saved.completedLevels.slice();
+    challengeState.manualCompletion = saved.version === 2 && saved.manualCompletion;
     challengeFeedback.hidden = true;
+  }
+
+  function persistChallengeState(completedLevels, manualCompletion) {
+    if (!challengeState.canPersist) {
+      showFeedback(challengeFeedback, "Challenge progress cannot be saved because browser storage is unavailable or invalid.");
+      return false;
+    }
+
+    try {
+      window.localStorage.setItem(challengeStorageKey, JSON.stringify({
+        version: 2,
+        completedLevels,
+        manualCompletion,
+      }));
+    } catch (error) {
+      console.error("Could not save school management challenge progress.", error);
+      challengeState.canPersist = false;
+      showFeedback(challengeFeedback, "Challenge progress could not be saved. Check your browser storage settings.");
+      return false;
+    }
+    challengeFeedback.hidden = true;
+    return true;
   }
 
   function isPercentage(value) {
@@ -667,9 +696,11 @@
   }
 
   function createChallengeCard(level, index, status) {
+    const needsManualConfirmation = status === "active" && challengeState.manualCompletion && level.complete;
     const card = document.createElement("li");
     card.className = "challenge-level";
     card.dataset.status = status;
+    if (needsManualConfirmation) card.dataset.ready = "true";
 
     const header = document.createElement("div");
     header.className = "challenge-level-heading";
@@ -678,7 +709,8 @@
     number.textContent = `LEVEL ${index + 1}`;
     const badge = document.createElement("span");
     badge.className = "challenge-level-status";
-    badge.textContent = status === "complete" ? "COMPLETE" : status === "active" ? "ACTIVE" : "LOCKED";
+    badge.textContent = needsManualConfirmation ? "READY"
+      : status === "complete" ? "COMPLETE" : status === "active" ? "ACTIVE" : "LOCKED";
     header.append(number, badge);
 
     const title = document.createElement("h3");
@@ -704,7 +736,14 @@
 
     card.append(header, title, goal, detail, progressTrack);
     if (status === "active") {
-      if (level.action === "metrics") {
+      if (needsManualConfirmation) {
+        const action = document.createElement("button");
+        action.className = "challenge-action";
+        action.type = "button";
+        action.textContent = "Confirm level complete";
+        action.addEventListener("click", () => completeChallengeLevel(level.id));
+        card.append(action);
+      } else if (level.action === "metrics") {
         const action = document.createElement("button");
         action.className = "challenge-action";
         action.type = "button";
@@ -722,7 +761,78 @@
     return card;
   }
 
+  function updateChallengeScreens() {
+    document.querySelector("#challenge-active-screen").hidden = challengeView !== "active";
+    document.querySelector("#challenge-paused-screen").hidden = challengeView !== "paused";
+    document.querySelector("#challenge-restart-screen").hidden = challengeView !== "restart";
+    document.querySelector("#challenge-complete-screen").hidden = challengeView !== "complete";
+  }
+
+  function beginChallengeRestart() {
+    challengeViewBeforeRestart = challengeView;
+    restartingCompletedRun = challengeState.completedLevels.length === challengeIds.length;
+    document.querySelector("#challenge-restart-title").textContent = restartingCompletedRun
+      ? "Play all four levels again?"
+      : "Restart this level?";
+    document.querySelector("#challenge-restart-copy").textContent = restartingCompletedRun
+      ? "Your saved school data will stay. Goals already met will be ready for you to confirm as you replay."
+      : "Previously completed levels and your saved school data will stay. Progress will use your current planner data; confirm the goal again when you're ready.";
+    document.querySelector("#confirm-challenge-restart").textContent = restartingCompletedRun
+      ? "Play again"
+      : "Restart level";
+    challengeView = "restart";
+    updateChallengeScreens();
+    document.querySelector("#cancel-challenge-restart").focus();
+  }
+
+  function cancelChallengeRestart() {
+    challengeView = challengeViewBeforeRestart;
+    updateChallengeScreens();
+    renderEfficiency();
+    const control = challengeView === "paused" ? "#paused-restart-challenge"
+      : challengeView === "complete" ? "#replay-challenges" : "#pause-challenge";
+    document.querySelector(control).focus();
+  }
+
+  function confirmChallengeRestart() {
+    const completedLevels = restartingCompletedRun ? [] : challengeState.completedLevels.slice();
+    if (!persistChallengeState(completedLevels, true)) return;
+    challengeState.completedLevels = completedLevels;
+    challengeState.manualCompletion = true;
+    challengeView = "active";
+    restartingCompletedRun = false;
+    renderEfficiency();
+    document.querySelector("#pause-challenge").focus();
+  }
+
+  function completeChallengeLevel(levelId) {
+    if (!challengeState.manualCompletion || challengeView !== "active" || !latestChallengeMetrics) return;
+    const currentLevelId = challengeIds[challengeState.completedLevels.length];
+    const level = getChallengeDefinitions(latestChallengeMetrics).find((entry) => entry.id === levelId);
+    if (levelId !== currentLevelId || !level || !level.complete) {
+      showFeedback(challengeFeedback, "This level's goal is not currently met. Review the latest planner data and try again.");
+      renderEfficiency();
+      return;
+    }
+
+    const completedLevels = [...challengeState.completedLevels, levelId];
+    if (!persistChallengeState(completedLevels, true)) return;
+    challengeState.completedLevels = completedLevels;
+    challengeState.manualCompletion = true;
+    renderEfficiency();
+    const nextAction = document.querySelector("#challenge-active-screen:not([hidden]) .challenge-level[data-status=\"active\"] .challenge-action");
+    (nextAction || document.querySelector("#replay-challenges")).focus();
+  }
+
   function renderChallenges(metrics) {
+    if (challengeView === "paused" || challengeView === "restart") {
+      updateChallengeScreens();
+      return;
+    }
+    latestChallengeMetrics = metrics;
+    if (challengeState.completedLevels.length === challengeIds.length) challengeView = "complete";
+    else if (challengeView === "complete") challengeView = "active";
+
     const levels = getChallengeDefinitions(metrics);
     const completed = new Set(challengeState.completedLevels);
     const list = document.querySelector("#challenge-levels");
@@ -733,7 +843,7 @@
 
     levels.forEach((level, index) => {
       const unlocked = canUnlock;
-      if (unlocked && level.complete && !completed.has(level.id)) {
+      if (unlocked && level.complete && !completed.has(level.id) && !challengeState.manualCompletion) {
         completed.add(level.id);
         changed = true;
       }
@@ -746,24 +856,14 @@
 
     if (changed) {
       challengeState.completedLevels = challengeIds.filter((id) => completed.has(id));
-      if (challengeState.canPersist) {
-        try {
-          window.localStorage.setItem(challengeStorageKey, JSON.stringify({
-            version: 1,
-            completedLevels: challengeState.completedLevels,
-          }));
-          challengeFeedback.hidden = true;
-        } catch (error) {
-          console.error("Could not save school management challenge progress.", error);
-          challengeState.canPersist = false;
-          showFeedback(challengeFeedback, "Challenge progress could not be saved. Check your browser storage settings.");
-        }
-      }
+      if (challengeState.canPersist) persistChallengeState(challengeState.completedLevels, challengeState.manualCompletion);
     }
 
+    if (challengeState.completedLevels.length === challengeIds.length) challengeView = "complete";
     document.querySelector("#challenge-current-level").textContent = firstActiveLevel
       ? `LEVEL ${firstActiveLevel} OF ${levels.length}`
       : "ALL LEVELS CLEAR";
+    updateChallengeScreens();
   }
 
   function renderEfficiency() {
@@ -821,6 +921,23 @@
 
   document.querySelector("#edit-performance").addEventListener("click", openPerformanceEditor);
   performanceForm.addEventListener("submit", savePerformance);
+  document.querySelector("#pause-challenge").addEventListener("click", () => {
+    challengeView = "paused";
+    updateChallengeScreens();
+    document.querySelector("#resume-challenge").focus();
+  });
+  document.querySelector("#resume-challenge").addEventListener("click", () => {
+    challengeView = "active";
+    renderEfficiency();
+    const control = document.querySelector("#challenge-active-screen").hidden
+      ? "#replay-challenges" : "#pause-challenge";
+    document.querySelector(control).focus();
+  });
+  document.querySelector("#restart-challenge").addEventListener("click", beginChallengeRestart);
+  document.querySelector("#paused-restart-challenge").addEventListener("click", beginChallengeRestart);
+  document.querySelector("#cancel-challenge-restart").addEventListener("click", cancelChallengeRestart);
+  document.querySelector("#confirm-challenge-restart").addEventListener("click", confirmChallengeRestart);
+  document.querySelector("#replay-challenges").addEventListener("click", beginChallengeRestart);
   loadPerformanceData();
   loadChallengeState();
   renderEfficiency();
@@ -838,6 +955,10 @@
   });
 
   window.addEventListener("campus-data-restored", () => {
+    if (challengeView === "restart") {
+      challengeView = "active";
+      restartingCompletedRun = false;
+    }
     performanceData.value = null;
     loadPerformanceData();
     loadChallengeState();

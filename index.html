@@ -207,9 +207,45 @@
                 <div><h2 id="challenge-title">School management challenges</h2><p>Complete each objective to unlock the next level</p></div>
                 <span class="challenge-progress-badge" id="challenge-current-level">LEVEL 1 OF 4</span>
               </div>
-              <p class="challenge-intro">Four progressive challenges use your saved academic metrics and current weekly plan. Completed levels stay unlocked.</p>
-              <ol class="challenge-levels" id="challenge-levels" aria-label="Sequential school management challenge levels"></ol>
-              <p class="challenge-note">Room objectives use the location labels in your timetable; those free-text labels are not matched to the classroom directory.</p>
+              <div class="challenge-screen" id="challenge-active-screen">
+                <div class="challenge-screen-actions" role="group" aria-label="Challenge controls">
+                  <button class="button button-secondary" id="pause-challenge" type="button">Pause</button>
+                  <button class="button button-secondary" id="restart-challenge" type="button">Restart level</button>
+                </div>
+                <p class="challenge-intro">Four progressive challenges use your saved academic metrics and current weekly plan. Completed levels stay unlocked.</p>
+                <ol class="challenge-levels" id="challenge-levels" aria-label="Sequential school management challenge levels"></ol>
+                <p class="challenge-note">Room objectives use the location labels in your timetable; those free-text labels are not matched to the classroom directory.</p>
+              </div>
+              <section class="challenge-state-screen" id="challenge-paused-screen" aria-labelledby="challenge-paused-title" hidden>
+                <span class="challenge-state-icon" aria-hidden="true">Ⅱ</span>
+                <p class="eyebrow">CHALLENGE PAUSED</p>
+                <h3 id="challenge-paused-title">Take a breather</h3>
+                <p>Your challenge progress is on hold. Saved school data and completed levels are unchanged.</p>
+                <div class="challenge-state-actions">
+                  <button class="button button-primary" id="resume-challenge" type="button">Resume challenge</button>
+                  <button class="button button-secondary" id="paused-restart-challenge" type="button">Restart level</button>
+                </div>
+              </section>
+              <section class="challenge-state-screen" id="challenge-restart-screen" aria-labelledby="challenge-restart-title" hidden>
+                <span class="challenge-state-icon" aria-hidden="true">↻</span>
+                <p class="eyebrow">RESTART CHALLENGE</p>
+                <h3 id="challenge-restart-title">Restart this level?</h3>
+                <p id="challenge-restart-copy">Previously completed levels and your saved school data will stay. If this level's goal is already met, confirm it again when you're ready.</p>
+                <div class="challenge-state-actions">
+                  <button class="button button-secondary" id="cancel-challenge-restart" type="button">Keep playing</button>
+                  <button class="button button-primary" id="confirm-challenge-restart" type="button">Restart level</button>
+                </div>
+              </section>
+              <section class="challenge-state-screen" id="challenge-complete-screen" aria-labelledby="challenge-complete-title" aria-live="polite" hidden>
+                <span class="challenge-state-icon challenge-complete-icon" aria-hidden="true">✓</span>
+                <p class="eyebrow">ALL LEVELS CLEAR</p>
+                <h3 id="challenge-complete-title">Challenge complete!</h3>
+                <p>You completed all four school-management levels. Your planner data and challenge results are saved.</p>
+                <div class="challenge-state-actions">
+                  <a class="button button-secondary" href="#overview">Back to dashboard</a>
+                  <button class="button button-primary" id="replay-challenges" type="button">Play again</button>
+                </div>
+              </section>
               <p class="metrics-feedback" id="challenge-feedback" role="status" hidden></p>
             </section>
 

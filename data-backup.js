@@ -227,9 +227,10 @@
   }
 
   function isValidChallengeState(state) {
-    return state && state.version === 1 && Array.isArray(state.completedLevels)
+    return state && [1, 2].includes(state.version) && Array.isArray(state.completedLevels)
       && state.completedLevels.length <= challengeIds.length
-      && state.completedLevels.every((id, index) => id === challengeIds[index]);
+      && state.completedLevels.every((id, index) => id === challengeIds[index])
+      && (state.version === 1 || typeof state.manualCompletion === "boolean");
   }
 
   function isValidAssignmentState(state) {
