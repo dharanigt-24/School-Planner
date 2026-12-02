@@ -3,6 +3,8 @@
   const timetableStorageKey = "campus-weekly-timetable-v1";
   const resourceStorageKey = "campus-resources-v1";
   const subjectStorageKey = "campus-subjects-v1";
+  const challengeStorageKey = "campus-school-management-challenges-v1";
+  const challengeIds = ["academic-baseline", "room-ready", "teacher-balance", "academic-excellence"];
   const dayKeys = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
   const weekdayKeys = dayKeys.slice(0, 5);
   const initialScheduleItems = window.CAMPUS_INITIAL_SCHEDULE_ITEMS;
@@ -14,7 +16,9 @@
   const performanceForm = document.querySelector("#performance-form");
   const performanceFeedback = document.querySelector("#performance-feedback");
   const efficiencyFeedback = document.querySelector("#efficiency-feedback");
+  const challengeFeedback = document.querySelector("#challenge-feedback");
   const performanceData = { value: null };
+  const challengeState = { completedLevels: [], canPersist: true };
   const metricFields = [
     { key: "gradeAverage", valueId: "grade-average-value", label: "Grade average" },
     { key: "attendanceRate", valueId: "performance-attendance-value", label: "Attendance" },
@@ -34,6 +38,45 @@
       console.error(`Could not read ${label}.`, error);
       return { ok: false, value: null };
     }
+  }
+
+  function isValidChallengeState(state) {
+    return state && state.version === 1 && Array.isArray(state.completedLevels)
+      && state.completedLevels.length <= challengeIds.length
+      && state.completedLevels.every((id, index) => id === challengeIds[index]);
+  }
+
+  function loadChallengeState() {
+    challengeState.completedLevels = [];
+    challengeState.canPersist = true;
+    const stored = readStoredValue(challengeStorageKey, "school management challenge progress");
+    if (!stored.ok) {
+      challengeState.canPersist = false;
+      showFeedback(challengeFeedback, "Challenge progress could not be read or saved because browser storage is unavailable.");
+      return;
+    }
+    if (!stored.value) {
+      challengeFeedback.hidden = true;
+      return;
+    }
+
+    let saved;
+    try {
+      saved = JSON.parse(stored.value);
+    } catch (error) {
+      console.error("Saved challenge progress is not valid JSON.", error);
+      challengeState.canPersist = false;
+      showFeedback(challengeFeedback, "Saved challenge progress is invalid and was not changed.");
+      return;
+    }
+    if (!isValidChallengeState(saved)) {
+      console.error("Saved challenge progress did not match the expected format.");
+      challengeState.canPersist = false;
+      showFeedback(challengeFeedback, "Saved challenge progress has an unsupported format and was not changed.");
+      return;
+    }
+    challengeState.completedLevels = saved.completedLevels.slice();
+    challengeFeedback.hidden = true;
   }
 
   function isPercentage(value) {
@@ -198,6 +241,7 @@
     renderPerformance();
     performanceFeedback.hidden = true;
     performanceDialog.close();
+    renderEfficiency();
   }
 
   function openPerformanceEditor() {
@@ -413,8 +457,98 @@
     return value.trim().replace(/\s+/g, " ").toLowerCase();
   }
 
+  function getTeacherProfileConflicts(occurrences) {
+    const affected = new Set();
+    occurrences.forEach((occurrence) => {
+      const item = occurrence.item;
+      if (item.type !== "class" || !teacherSchedules || !teacherSchedules[item.teacherId]) return;
+      const profileEvents = teacherSchedules[item.teacherId][occurrence.dayKey] || [];
+      profileEvents.forEach((profileEvent) => {
+        if (!Array.isArray(profileEvent) || profileEvent.length < 4
+          || !isValidTime(profileEvent[0]) || !isValidTime(profileEvent[1])) return;
+        const sameScheduledEvent = profileEvent[3].trim().toLowerCase() === item.name.trim().toLowerCase()
+          && profileEvent[0] === occurrence.start && profileEvent[1] === occurrence.end;
+        if (!sameScheduledEvent && hasOverlap(occurrence, { start: profileEvent[0], end: profileEvent[1] })) {
+          affected.add(occurrence.id);
+        }
+      });
+    });
+    return affected;
+  }
+
+  function getRoomConflicts(occurrences) {
+    const affected = new Set();
+    for (let firstIndex = 0; firstIndex < occurrences.length; firstIndex += 1) {
+      const first = occurrences[firstIndex];
+      const firstLocation = normalizeRoomLabel(first.item.location);
+      if (!firstLocation) continue;
+      for (let secondIndex = firstIndex + 1; secondIndex < occurrences.length; secondIndex += 1) {
+        const second = occurrences[secondIndex];
+        if (first.dayKey !== second.dayKey || firstLocation !== normalizeRoomLabel(second.item.location)
+          || !hasOverlap(first, second)) continue;
+        affected.add(first.id);
+        affected.add(second.id);
+      }
+    }
+    return affected;
+  }
+
+  function getTeacherRuleStatus(occurrences, weeklyTeachingLimit) {
+    const classOccurrences = occurrences.filter((occurrence) => occurrence.item.type === "class"
+      && occurrence.item.teacherId);
+    const affected = getTeacherProfileConflicts(occurrences);
+    const weeklyLoads = new Map();
+    const dailyClasses = new Map();
+    const allowedDays = teacherRules && Array.isArray(teacherRules.allowedDays) ? teacherRules.allowedDays : weekdayKeys;
+    const workStart = teacherRules && isValidTime(teacherRules.workStart) ? toMinutes(teacherRules.workStart) : 8 * 60;
+    const workEnd = teacherRules && isValidTime(teacherRules.workEnd) ? toMinutes(teacherRules.workEnd) : 17 * 60;
+    const dailyTeachingLimit = teacherRules && Number.isFinite(teacherRules.maxDailyTeachingMinutes)
+      ? teacherRules.maxDailyTeachingMinutes
+      : 4 * 60;
+    const minimumBreak = teacherRules && Number.isFinite(teacherRules.minimumClassBreakMinutes)
+      ? teacherRules.minimumClassBreakMinutes
+      : 15;
+
+    classOccurrences.forEach((occurrence) => {
+      const teacherId = occurrence.item.teacherId;
+      const duration = toMinutes(occurrence.end) - toMinutes(occurrence.start);
+      weeklyLoads.set(teacherId, (weeklyLoads.get(teacherId) || 0) + duration);
+      const dayKey = `${teacherId}:${occurrence.dayKey}`;
+      const classes = dailyClasses.get(dayKey) || [];
+      classes.push(occurrence);
+      dailyClasses.set(dayKey, classes);
+
+      if (!allowedDays.includes(occurrence.dayKey) || toMinutes(occurrence.start) < workStart
+        || toMinutes(occurrence.end) > workEnd) affected.add(occurrence.id);
+    });
+
+    weeklyLoads.forEach((minutes, teacherId) => {
+      if (minutes > weeklyTeachingLimit) {
+        classOccurrences.filter((occurrence) => occurrence.item.teacherId === teacherId)
+          .forEach((occurrence) => affected.add(occurrence.id));
+      }
+    });
+    dailyClasses.forEach((classes) => {
+      const minutes = classes.reduce((total, occurrence) => total
+        + toMinutes(occurrence.end) - toMinutes(occurrence.start), 0);
+      if (minutes > dailyTeachingLimit) classes.forEach((occurrence) => affected.add(occurrence.id));
+      classes.sort((first, second) => toMinutes(first.start) - toMinutes(second.start));
+      for (let index = 1; index < classes.length; index += 1) {
+        const gap = toMinutes(classes[index].start) - toMinutes(classes[index - 1].end);
+        if (gap < minimumBreak) {
+          affected.add(classes[index - 1].id);
+          affected.add(classes[index].id);
+        }
+      }
+    });
+
+    const maximumWeeklyLoad = Math.max(0, ...weeklyLoads.values());
+    return { affected, maximumWeeklyLoad, classCount: classOccurrences.length };
+  }
+
   function getConflictMeetings(occurrences, restrictions) {
     const affected = new Set();
+    getTeacherProfileConflicts(occurrences).forEach((id) => affected.add(id));
     for (let firstIndex = 0; firstIndex < occurrences.length; firstIndex += 1) {
       const first = occurrences[firstIndex];
       for (let secondIndex = firstIndex + 1; secondIndex < occurrences.length; secondIndex += 1) {
@@ -427,18 +561,6 @@
 
     occurrences.forEach((occurrence) => {
       const item = occurrence.item;
-      if (item.type === "class" && teacherSchedules && teacherSchedules[item.teacherId]) {
-        const profileEvents = teacherSchedules[item.teacherId][occurrence.dayKey] || [];
-        profileEvents.forEach((profileEvent) => {
-          if (!Array.isArray(profileEvent) || profileEvent.length < 4
-            || !isValidTime(profileEvent[0]) || !isValidTime(profileEvent[1])) return;
-          const sameScheduledEvent = profileEvent[3].trim().toLowerCase() === item.name.trim().toLowerCase()
-            && profileEvent[0] === occurrence.start && profileEvent[1] === occurrence.end;
-          if (sameScheduledEvent || !hasOverlap(occurrence, { start: profileEvent[0], end: profileEvent[1] })) return;
-          affected.add(occurrence.id);
-        });
-      }
-
       if (item.type !== "class") return;
       const restriction = restrictions.get(item.code.trim().toLowerCase());
       if (restriction && (!restriction.days.includes(occurrence.dayKey)
@@ -488,6 +610,162 @@
     container.append(metric);
   }
 
+  function getChallengeDefinitions(metrics) {
+    const academicScore = performanceData.value ? calculatePerformanceScore(performanceData.value.metrics) : null;
+    const academicInputCount = performanceData.value ? metricFields.length : 0;
+    const roomCount = metrics.roomLabels.size;
+    const roomConflicts = metrics.roomConflicts.size;
+    const teacherIssueCount = metrics.teacherStatus.affected.size;
+    const teacherLoadWithinLimit = metrics.teacherStatus.maximumWeeklyLoad <= metrics.weeklyTeachingLimit;
+    const classCount = metrics.teacherStatus.classCount;
+    const teacherLoadProgress = metrics.teacherStatus.maximumWeeklyLoad > 0
+      ? Math.min(1, metrics.weeklyTeachingLimit / metrics.teacherStatus.maximumWeeklyLoad)
+      : 0;
+    const teacherRuleProgress = classCount > 0
+      ? (classCount - Math.min(classCount, teacherIssueCount)) / classCount
+      : 0;
+
+    return [
+      {
+        id: challengeIds[0],
+        title: "Set your academic baseline",
+        goal: "Save grade average, attendance, and assignment completion.",
+        detail: `${academicInputCount} of ${metricFields.length} academic metrics saved.`,
+        progress: academicInputCount / metricFields.length * 100,
+        complete: academicInputCount === metricFields.length,
+        action: "metrics",
+      },
+      {
+        id: challengeIds[1],
+        title: "Prepare the rooms",
+        goal: "Use at least 3 weekday locations and clear all same-location double bookings.",
+        detail: `${roomCount} weekday location${roomCount === 1 ? "" : "s"} · target 3 · ${roomConflicts} meeting${roomConflicts === 1 ? "" : "s"} in room conflicts.`,
+        progress: Math.min(1, roomCount / 3) * 75 + (roomConflicts === 0 ? 25 : 0),
+        complete: roomCount >= 3 && roomConflicts === 0,
+        action: "timetable",
+      },
+      {
+        id: challengeIds[2],
+        title: "Balance the teacher schedule",
+        goal: "Resolve teacher-rule conflicts and keep each assigned teacher within the 16-hour weekly limit.",
+        detail: `${teacherIssueCount} of ${classCount} class meetings flagged · highest load ${formatHours(metrics.teacherStatus.maximumWeeklyLoad)} of ${formatHours(metrics.weeklyTeachingLimit)}.`,
+        progress: teacherRuleProgress * 50 + teacherLoadProgress * 50,
+        complete: classCount > 0 && teacherIssueCount === 0 && teacherLoadWithinLimit,
+        action: "timetable",
+      },
+      {
+        id: challengeIds[3],
+        title: "Reach academic excellence",
+        goal: "Raise your equally weighted academic score to at least 80.",
+        detail: academicScore === null ? "Enter your metrics to calculate a score · target 80."
+          : `Current score ${formatNumber(academicScore)} · target 80.`,
+        progress: academicScore === null ? 0 : Math.min(100, academicScore / 80 * 100),
+        complete: academicScore !== null && academicScore >= 80,
+        action: "metrics",
+      },
+    ];
+  }
+
+  function createChallengeCard(level, index, status) {
+    const card = document.createElement("li");
+    card.className = "challenge-level";
+    card.dataset.status = status;
+
+    const header = document.createElement("div");
+    header.className = "challenge-level-heading";
+    const number = document.createElement("span");
+    number.className = "challenge-level-number";
+    number.textContent = `LEVEL ${index + 1}`;
+    const badge = document.createElement("span");
+    badge.className = "challenge-level-status";
+    badge.textContent = status === "complete" ? "COMPLETE" : status === "active" ? "ACTIVE" : "LOCKED";
+    header.append(number, badge);
+
+    const title = document.createElement("h3");
+    title.textContent = level.title;
+    const goal = document.createElement("p");
+    goal.className = "challenge-level-goal";
+    goal.textContent = level.goal;
+    const detail = document.createElement("p");
+    detail.className = "challenge-level-detail";
+    detail.textContent = level.detail;
+
+    const progressTrack = document.createElement("div");
+    progressTrack.className = "challenge-progress-track";
+    progressTrack.setAttribute("role", "progressbar");
+    progressTrack.setAttribute("aria-label", `${level.title} progress`);
+    progressTrack.setAttribute("aria-valuemin", "0");
+    progressTrack.setAttribute("aria-valuemax", "100");
+    const progress = Math.max(0, Math.min(100, level.progress));
+    progressTrack.setAttribute("aria-valuenow", String(Math.round(progress)));
+    const progressFill = document.createElement("span");
+    progressFill.style.width = `${progress}%`;
+    progressTrack.append(progressFill);
+
+    card.append(header, title, goal, detail, progressTrack);
+    if (status === "active") {
+      if (level.action === "metrics") {
+        const action = document.createElement("button");
+        action.className = "challenge-action";
+        action.type = "button";
+        action.textContent = "Update academic metrics";
+        action.addEventListener("click", () => document.querySelector("#edit-performance").click());
+        card.append(action);
+      } else {
+        const action = document.createElement("a");
+        action.className = "challenge-action";
+        action.href = "timetable.html";
+        action.textContent = level.id === "room-ready" ? "Review room schedule" : "Review teacher schedule";
+        card.append(action);
+      }
+    }
+    return card;
+  }
+
+  function renderChallenges(metrics) {
+    const levels = getChallengeDefinitions(metrics);
+    const completed = new Set(challengeState.completedLevels);
+    const list = document.querySelector("#challenge-levels");
+    let canUnlock = true;
+    let firstActiveLevel = null;
+    let changed = false;
+    list.replaceChildren();
+
+    levels.forEach((level, index) => {
+      const unlocked = canUnlock;
+      if (unlocked && level.complete && !completed.has(level.id)) {
+        completed.add(level.id);
+        changed = true;
+      }
+      const isComplete = completed.has(level.id);
+      const status = isComplete ? "complete" : unlocked ? "active" : "locked";
+      if (status === "active" && firstActiveLevel === null) firstActiveLevel = index + 1;
+      list.append(createChallengeCard(level, index, status));
+      canUnlock = isComplete;
+    });
+
+    if (changed) {
+      challengeState.completedLevels = challengeIds.filter((id) => completed.has(id));
+      if (challengeState.canPersist) {
+        try {
+          window.localStorage.setItem(challengeStorageKey, JSON.stringify({
+            version: 1,
+            completedLevels: challengeState.completedLevels,
+          }));
+          challengeFeedback.hidden = true;
+        } catch (error) {
+          console.error("Could not save school management challenge progress.", error);
+          challengeState.canPersist = false;
+          showFeedback(challengeFeedback, "Challenge progress could not be saved. Check your browser storage settings.");
+        }
+      }
+    }
+
+    document.querySelector("#challenge-current-level").textContent = firstActiveLevel
+      ? `LEVEL ${firstActiveLevel} OF ${levels.length}`
+      : "ALL LEVELS CLEAR";
+  }
+
   function renderEfficiency() {
     const warnings = [];
     const scheduleState = loadScheduleState(warnings);
@@ -517,6 +795,9 @@
     const roomRate = percentage(bookedRoomMinutes, openRoomMinutes);
     const assignedResources = resources.filter((resource) => typeof resource.buildingId === "string" && resource.buildingId.trim()).length;
     const resourceRate = percentage(assignedResources, resources.length);
+    const roomConflicts = getRoomConflicts(occurrences);
+    const teacherStatus = getTeacherRuleStatus(occurrences, weeklyTeachingLimit);
+    const challengeMetrics = { roomLabels, roomConflicts, teacherStatus, weeklyTeachingLimit };
 
     const metrics = document.querySelector("#efficiency-metrics");
     metrics.replaceChildren();
@@ -532,6 +813,7 @@
     appendEfficiencyMetric(metrics, "Resources with a building assignment", `${formatNumber(resourceRate)}%`,
       `${assignedResources} of ${resources.length} inventory record${resources.length === 1 ? "" : "s"} assigned`,
       resourceRate);
+    renderChallenges(challengeMetrics);
 
     if (warnings.length) showFeedback(efficiencyFeedback, warnings.join(" "));
     else efficiencyFeedback.hidden = true;
@@ -540,15 +822,17 @@
   document.querySelector("#edit-performance").addEventListener("click", openPerformanceEditor);
   performanceForm.addEventListener("submit", savePerformance);
   loadPerformanceData();
+  loadChallengeState();
   renderEfficiency();
 
   window.addEventListener("storage", (event) => {
     if (event.key === performanceStorageKey || event.key === timetableStorageKey
-      || event.key === resourceStorageKey || event.key === subjectStorageKey) {
+      || event.key === resourceStorageKey || event.key === subjectStorageKey || event.key === challengeStorageKey) {
       if (event.key === performanceStorageKey) {
         performanceData.value = null;
         loadPerformanceData();
       }
+      if (event.key === challengeStorageKey) loadChallengeState();
       renderEfficiency();
     }
   });

@@ -68,6 +68,10 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5V12M10 19.5V5M16 19.5v-9M22 19.5V8"/></svg>
               <span>My progress</span>
             </a>
+            <a class="nav-link" href="#challenges" aria-label="School management challenges" title="School management challenges">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H4v2a4 4 0 0 0 4 4M16 6h4v2a4 4 0 0 1-4 4M12 13v5M8.5 21h7M9 18h6"/></svg>
+              <span>Challenges</span>
+            </a>
           </nav>
         </div>
 
@@ -184,6 +188,17 @@
               <div class="efficiency-metrics" id="efficiency-metrics"></div>
               <p class="efficiency-note">Conflict checks include overlapping timetable meetings, teacher schedule overlaps, and saved subject-period rules. Teacher capacity uses the 16-hour weekly teaching limit for teachers assigned in the timetable. Room utilization covers only distinct weekday locations in the timetable, using an 8 AM–6 PM school day; it is not a campus-wide room inventory measure. Assigned resources are inventory records with a building assignment.</p>
               <p class="metrics-feedback" id="efficiency-feedback" role="status" hidden></p>
+            </section>
+
+            <section class="panel challenge-panel" id="challenges" aria-labelledby="challenge-title">
+              <div class="panel-heading">
+                <div><h2 id="challenge-title">School management challenges</h2><p>Complete each objective to unlock the next level</p></div>
+                <span class="challenge-progress-badge" id="challenge-current-level">LEVEL 1 OF 4</span>
+              </div>
+              <p class="challenge-intro">Four progressive challenges use your saved academic metrics and current weekly plan. Completed levels stay unlocked.</p>
+              <ol class="challenge-levels" id="challenge-levels" aria-label="Sequential school management challenge levels"></ol>
+              <p class="challenge-note">Room objectives use the location labels in your timetable; those free-text labels are not matched to the classroom directory.</p>
+              <p class="metrics-feedback" id="challenge-feedback" role="status" hidden></p>
             </section>
 
             <section class="panel schedule-panel" id="schedule">
