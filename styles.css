@@ -403,6 +403,39 @@ kbd {
   margin-bottom: 25px;
 }
 
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.button-secondary {
+  border: 1px solid #e8e7f0;
+  background: white;
+  color: #5f5e73;
+}
+
+.button-secondary:hover {
+  background: #f8f6ff;
+  color: var(--purple-dark);
+}
+
+.backup-feedback {
+  margin: -14px 0 20px;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.backup-feedback[data-state="success"] {
+  color: #39836a;
+}
+
+.backup-feedback[data-state="error"] {
+  color: #a35454;
+}
+
 .eyebrow {
   margin: 0 0 8px;
   color: #9698a9;
@@ -1906,18 +1939,26 @@ h1 {
     line-height: 1.5;
   }
 
-  .welcome-row > .button {
+  .welcome-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .welcome-actions .button {
     min-height: 35px;
     flex: 0 0 auto;
     gap: 5px;
-    margin-left: auto;
     padding: 0 9px;
     font-size: 9px;
   }
 
-  .welcome-row > .button svg {
+  .welcome-actions .button svg {
     width: 13px;
     height: 13px;
+  }
+
+  .backup-feedback {
+    margin-top: -8px;
   }
 
   .stats-grid {

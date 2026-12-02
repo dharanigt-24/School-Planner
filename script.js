@@ -10,8 +10,17 @@ const taskTitleInput = document.querySelector("#task-title");
 const taskList = document.querySelector("#assignment-list");
 const taskSearch = document.querySelector("#task-search");
 const emptyState = document.querySelector("#empty-state");
+const taskStorageFeedback = document.querySelector("#task-storage-feedback");
 const filterButtons = document.querySelectorAll(".filter-chip");
+const taskStorageKey = "campus-dashboard-assignments-v1";
+const initialAssignments = [
+  { id: "sample-psychology-reflection", title: "Psychology reflection paper", subject: "Psychology", detail: "800 words", dueOffset: 0, color: "purple" },
+  { id: "sample-calculus-problem-set", title: "Problem set 6: Integrals", subject: "Calculus II", detail: "12 questions", dueOffset: 1, color: "blue" },
+  { id: "sample-ecosystem-field-notes", title: "Ecosystem field notes", subject: "Environmental Sci.", detail: "Lab report", dueOffset: 5, color: "green" },
+];
 let activeFilter = "all";
+let assignments = [];
+let taskIdSequence = 0;
 
 dateLabel.textContent = new Intl.DateTimeFormat("en", {
   weekday: "long",
@@ -88,15 +97,158 @@ function updateAssignmentVisibility() {
     : "No assignments match this filter.";
 }
 
+function showTaskStorageFeedback(message, type = "error") {
+  taskStorageFeedback.textContent = message;
+  taskStorageFeedback.dataset.state = type;
+  taskStorageFeedback.hidden = false;
+}
+
+function isValidAssignmentState(state) {
+  const colors = ["purple", "blue", "green"];
+  return state && state.version === 1 && Array.isArray(state.assignments)
+    && state.assignments.every((assignment) => assignment
+      && typeof assignment.id === "string" && assignment.id.length > 0 && assignment.id.length <= 80
+      && typeof assignment.title === "string" && assignment.title.trim().length > 0 && assignment.title.length <= 70
+      && typeof assignment.subject === "string" && assignment.subject.length <= 30
+      && typeof assignment.detail === "string" && assignment.detail.length <= 80
+      && (assignment.dueDate === "" || (typeof assignment.dueDate === "string"
+        && /^\d{4}-\d{2}-\d{2}$/.test(assignment.dueDate)
+        && !Number.isNaN(new Date(`${assignment.dueDate}T00:00:00Z`).getTime())
+        && new Date(`${assignment.dueDate}T00:00:00Z`).toISOString().slice(0, 10) === assignment.dueDate))
+      && typeof assignment.completed === "boolean" && colors.includes(assignment.color))
+    && new Set(state.assignments.map((assignment) => assignment.id)).size === state.assignments.length;
+}
+
+function getLocalDateKey(date) {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function getDefaultAssignments() {
+  return initialAssignments.map((assignment) => {
+    const dueDate = new Date(today);
+    dueDate.setDate(today.getDate() + assignment.dueOffset);
+    return {
+      id: assignment.id,
+      title: assignment.title,
+      subject: assignment.subject,
+      detail: assignment.detail,
+      dueDate: getLocalDateKey(dueDate),
+      completed: false,
+      color: assignment.color,
+    };
+  });
+}
+
+function loadAssignments() {
+  let serialized;
+  try {
+    serialized = window.localStorage.getItem(taskStorageKey);
+  } catch (error) {
+    console.error("Could not read saved dashboard assignments.", error);
+    assignments = getDefaultAssignments();
+    showTaskStorageFeedback("Saved assignments could not be read. Sample assignments are shown; changes may not persist.");
+    return;
+  }
+  if (serialized === null) {
+    assignments = getDefaultAssignments();
+    taskStorageFeedback.hidden = true;
+    return;
+  }
+
+  let saved;
+  try {
+    saved = JSON.parse(serialized);
+  } catch (error) {
+    console.error("Saved dashboard assignments are not valid JSON.", error);
+    assignments = getDefaultAssignments();
+    showTaskStorageFeedback("Saved assignment data is invalid. Sample assignments are shown instead.");
+    return;
+  }
+  if (!isValidAssignmentState(saved)) {
+    console.error("Saved dashboard assignments did not match the expected format.");
+    assignments = getDefaultAssignments();
+    showTaskStorageFeedback("Saved assignment data has an unsupported format. Sample assignments are shown instead.");
+    return;
+  }
+  assignments = saved.assignments;
+  taskStorageFeedback.hidden = true;
+}
+
+function persistAssignments(nextAssignments) {
+  try {
+    window.localStorage.setItem(taskStorageKey, JSON.stringify({
+      version: 1,
+      assignments: nextAssignments,
+    }));
+  } catch (error) {
+    console.error("Could not save dashboard assignments.", error);
+    showTaskStorageFeedback("Assignment changes could not be saved. Check browser storage and try again.");
+    return false;
+  }
+  taskStorageFeedback.hidden = true;
+  return true;
+}
+
+function createAssignmentElement(assignment) {
+  const due = getDueDetails(assignment.dueDate);
+  const item = document.createElement("article");
+  item.className = `assignment-item${assignment.completed ? " completed" : ""}`;
+  item.dataset.id = assignment.id;
+  item.dataset.due = due.category;
+
+  const checkButton = document.createElement("button");
+  checkButton.className = "task-check";
+  checkButton.type = "button";
+  checkButton.setAttribute("aria-label", `Mark ${assignment.title} ${assignment.completed ? "incomplete" : "complete"}`);
+  checkButton.setAttribute("aria-pressed", String(assignment.completed));
+
+  const copy = document.createElement("div");
+  copy.className = "assignment-copy";
+  const taskName = document.createElement("strong");
+  taskName.textContent = assignment.title;
+  const taskDetails = document.createElement("span");
+  const subjectDot = document.createElement("i");
+  subjectDot.className = `assignment-dot dot-${assignment.color}`;
+  subjectDot.setAttribute("aria-hidden", "true");
+  taskDetails.append(subjectDot, document.createTextNode(assignment.subject));
+  if (assignment.detail) {
+    const separator = document.createElement("b");
+    separator.textContent = "·";
+    taskDetails.append(" ", separator, ` ${assignment.detail}`);
+  }
+  copy.append(taskName, taskDetails);
+
+  const dueDate = document.createElement("span");
+  dueDate.className = `due-date ${due.className}`.trim();
+  dueDate.textContent = due.label;
+
+  item.append(checkButton, copy, dueDate);
+  return item;
+}
+
+function renderAssignments() {
+  taskList.replaceChildren(...assignments.map(createAssignmentElement));
+  updateAssignmentCounts();
+  updateAssignmentVisibility();
+}
+
 taskList.addEventListener("click", (event) => {
   const checkButton = event.target.closest(".task-check");
   if (!checkButton) return;
 
-  const isComplete = checkButton.getAttribute("aria-pressed") !== "true";
-  checkButton.setAttribute("aria-pressed", String(isComplete));
-  checkButton.closest(".assignment-item").classList.toggle("completed", isComplete);
-  updateAssignmentCounts();
-  updateAssignmentVisibility();
+  const item = checkButton.closest(".assignment-item");
+  const assignmentIndex = assignments.findIndex((assignment) => assignment.id === item.dataset.id);
+  if (assignmentIndex < 0) return;
+  const nextAssignments = assignments.map((assignment, index) => index === assignmentIndex
+    ? { ...assignment, completed: !assignment.completed }
+    : assignment);
+  if (!persistAssignments(nextAssignments)) return;
+  assignments = nextAssignments;
+  renderAssignments();
 });
 
 taskSearch.addEventListener("input", updateAssignmentVisibility);
@@ -158,21 +310,6 @@ function updateAssignmentCounts() {
   [...filterButtons].find((button) => button.dataset.filter === "soon").querySelector("span").textContent = String(dueSoonCount);
 }
 
-taskList.querySelectorAll(".assignment-item").forEach((item, index) => {
-  const dueDate = new Date(today);
-  dueDate.setDate(today.getDate() + [0, 1, 5][index]);
-  const dueValue = [
-    dueDate.getFullYear(),
-    String(dueDate.getMonth() + 1).padStart(2, "0"),
-    String(dueDate.getDate()).padStart(2, "0"),
-  ].join("-");
-  const due = getDueDetails(dueValue);
-  const label = item.querySelector(".due-date");
-  item.dataset.due = due.category;
-  label.className = `due-date ${due.className}`.trim();
-  label.textContent = due.label;
-});
-
 taskForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!taskForm.reportValidity()) return;
@@ -180,39 +317,33 @@ taskForm.addEventListener("submit", (event) => {
   const formData = new FormData(taskForm);
   const title = String(formData.get("title")).trim();
   const subject = String(formData.get("subject")).trim() || "General";
-  const due = getDueDetails(String(formData.get("due")));
-  const item = document.createElement("article");
-  item.className = "assignment-item";
-  item.dataset.due = due.category;
-
-  const checkButton = document.createElement("button");
-  checkButton.className = "task-check";
-  checkButton.type = "button";
-  checkButton.setAttribute("aria-label", `Mark ${title} complete`);
-  checkButton.setAttribute("aria-pressed", "false");
-
-  const copy = document.createElement("div");
-  copy.className = "assignment-copy";
-  const taskName = document.createElement("strong");
-  taskName.textContent = title;
-  const taskDetails = document.createElement("span");
-  const subjectDot = document.createElement("i");
-  subjectDot.className = "assignment-dot dot-purple";
-  subjectDot.setAttribute("aria-hidden", "true");
-  taskDetails.append(subjectDot, document.createTextNode(subject));
-  copy.append(taskName, taskDetails);
-
-  const dueDate = document.createElement("span");
-  dueDate.className = `due-date ${due.className}`.trim();
-  dueDate.textContent = due.label;
-
-  item.append(checkButton, copy, dueDate);
-  taskList.prepend(item);
+  const nextAssignments = [{
+    id: `task-${Date.now()}-${++taskIdSequence}`,
+    title,
+    subject,
+    detail: "",
+    dueDate: String(formData.get("due")),
+    completed: false,
+    color: "purple",
+  }, ...assignments];
+  if (!persistAssignments(nextAssignments)) return;
+  assignments = nextAssignments;
   taskForm.reset();
   taskDialog.close();
-  updateAssignmentCounts();
-  updateAssignmentVisibility();
+  renderAssignments();
 });
 
-updateAssignmentCounts();
-updateAssignmentVisibility();
+loadAssignments();
+renderAssignments();
+
+window.addEventListener("campus-data-restored", () => {
+  loadAssignments();
+  renderAssignments();
+});
+
+window.addEventListener("storage", (event) => {
+  if (event.key === taskStorageKey) {
+    loadAssignments();
+    renderAssignments();
+  }
+});

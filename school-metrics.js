@@ -836,4 +836,11 @@
       renderEfficiency();
     }
   });
+
+  window.addEventListener("campus-data-restored", () => {
+    performanceData.value = null;
+    loadPerformanceData();
+    loadChallengeState();
+    renderEfficiency();
+  });
 })();

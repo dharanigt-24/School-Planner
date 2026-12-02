@@ -116,11 +116,23 @@
               <h1>Good morning, Jordan <span class="wave" aria-hidden="true">✦</span></h1>
               <p class="welcome-subtitle">A fresh week, a fresh start. Here's what's happening today.</p>
             </div>
-            <button class="button button-primary" id="open-task-dialog" type="button">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-              Add new task
-            </button>
+            <div class="welcome-actions">
+              <button class="button button-secondary" id="export-backup" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/></svg>
+                Save backup
+              </button>
+              <button class="button button-secondary" id="choose-backup" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M5 17v4h14v-4"/></svg>
+                Load backup
+              </button>
+              <input id="backup-file" type="file" accept=".json,application/json" hidden />
+              <button class="button button-primary" id="open-task-dialog" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                Add new task
+              </button>
+            </div>
           </section>
+          <p class="backup-feedback" id="backup-feedback" role="status" aria-live="polite" hidden></p>
 
           <section class="stats-grid" aria-label="Your school at a glance">
             <article class="stat-card">
@@ -253,22 +265,8 @@
                 <button class="filter-chip" type="button" data-filter="soon">Due soon <span>2</span></button>
               </div>
               <div class="assignment-list" id="assignment-list">
-                <article class="assignment-item" data-due="soon">
-                  <button class="task-check" type="button" aria-label="Mark Psychology reflection complete" aria-pressed="false"></button>
-                  <div class="assignment-copy"><strong>Psychology reflection paper</strong><span><i class="assignment-dot dot-purple"></i>Psychology <b>·</b> 800 words</span></div>
-                  <span class="due-date due-today">Today</span>
-                </article>
-                <article class="assignment-item" data-due="soon">
-                  <button class="task-check" type="button" aria-label="Mark Calculus problem set complete" aria-pressed="false"></button>
-                  <div class="assignment-copy"><strong>Problem set 6: Integrals</strong><span><i class="assignment-dot dot-blue"></i>Calculus II <b>·</b> 12 questions</span></div>
-                  <span class="due-date due-tomorrow">Tomorrow</span>
-                </article>
-                <article class="assignment-item" data-due="later">
-                  <button class="task-check" type="button" aria-label="Mark Ecosystem field notes complete" aria-pressed="false"></button>
-                  <div class="assignment-copy"><strong>Ecosystem field notes</strong><span><i class="assignment-dot dot-green"></i>Environmental Sci. <b>·</b> Lab report</span></div>
-                  <span class="due-date">Oct 28</span>
-                </article>
               </div>
+              <p class="metrics-feedback" id="task-storage-feedback" role="status" hidden></p>
               <p class="empty-state" id="empty-state" hidden>No assignments match your search.</p>
               <button class="view-all-button" type="button" id="show-all-tasks">View all assignments <span aria-hidden="true">→</span></button>
             </section>
@@ -336,5 +334,6 @@
     <script src="campus-resource-data.js"></script>
     <script src="teacher-schedules.js"></script>
     <script src="school-metrics.js"></script>
+    <script src="data-backup.js"></script>
   </body>
 </html>
