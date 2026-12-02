@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f6f7fb" />
+    <title>Buildings &amp; Rooms | Campus</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="buildings.css" />
+  </head>
+  <body>
+    <div class="dashboard">
+      <aside class="sidebar" aria-label="Main navigation">
+        <a class="brand" href="index.html" aria-label="Campus home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M4 12.2 16 6l12 6.2L16 18.5 4 12.2Z" fill="currentColor" />
+              <path d="M8.5 15.1v7.1c4.8 3.4 10.2 3.4 15 0v-7.1L16 19l-7.5-3.9Z" fill="currentColor" opacity=".72" />
+              <path d="M28 12.4v8" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </span>
+          <span>campus<span class="brand-period">.</span></span>
+        </a>
+
+        <div class="nav-group">
+          <p class="nav-label">MENU</p>
+          <nav class="nav-links">
+            <a class="nav-link" href="index.html" aria-label="Overview" title="Overview">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg>
+              <span>Overview</span>
+            </a>
+            <a class="nav-link active" href="buildings.html" aria-current="page" aria-label="Buildings and rooms" title="Buildings and rooms">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16M6.5 20.5V8l5.5-4 5.5 4v12.5M9 10.5h1.5M14 10.5h1M9 14h1.5M14 14h1M10 20.5v-3h4v3"/></svg>
+              <span>Buildings &amp; rooms</span>
+            </a>
+            <a class="nav-link" href="index.html#schedule" aria-label="My schedule" title="My schedule">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M7.5 3.5v3M16.5 3.5v3M3.5 9.5h17M8 13h3M8 16h3M14 13h2.5"/></svg>
+              <span>My schedule</span>
+              <span class="nav-count">4</span>
+            </a>
+            <a class="nav-link" href="index.html#tasks" aria-label="Assignments" title="Assignments">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h11.5M8 12h11.5M8 19h11.5"/><path d="m3.5 5 1.2 1.2L6.8 4M3.5 12l1.2 1.2 2.1-2.2M3.5 19l1.2 1.2 2.1-2.2"/></svg>
+              <span>Assignments</span>
+              <span class="nav-count">3</span>
+            </a>
+            <a class="nav-link" href="index.html#progress" aria-label="My progress" title="My progress">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5V12M10 19.5V5M16 19.5v-9M22 19.5V8"/></svg>
+              <span>My progress</span>
+            </a>
+          </nav>
+        </div>
+
+        <div class="sidebar-bottom">
+          <div class="upgrade-card">
+            <span class="upgrade-spark" aria-hidden="true">✦</span>
+            <p class="upgrade-title">Make this your best semester.</p>
+            <p class="upgrade-copy">Little steps every day add up.</p>
+            <a href="index.html#progress">See your progress <span aria-hidden="true">→</span></a>
+            <span class="upgrade-orb orb-one"></span>
+            <span class="upgrade-orb orb-two"></span>
+          </div>
+          <a class="profile" href="#profile" aria-label="Jordan Davis profile">
+            <span class="avatar avatar-student">JD</span>
+            <span class="profile-copy"><strong>Jordan Davis</strong><small>Student account</small></span>
+            <svg class="profile-more" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+          </a>
+        </div>
+      </aside>
+
+      <main class="main-content">
+        <header class="topbar">
+          <div class="breadcrumb"><span>Pages</span><span class="breadcrumb-slash">/</span><strong>Buildings &amp; rooms</strong></div>
+          <div class="topbar-actions">
+            <label class="search-box">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+              <input id="building-search" type="search" placeholder="Search rooms or buildings..." aria-label="Search buildings and classrooms" />
+              <kbd>⌘ K</kbd>
+            </label>
+            <button class="icon-button notification-button" type="button" aria-label="Notifications">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4"/></svg>
+              <span class="notification-dot"></span>
+            </button>
+            <span class="avatar avatar-top">JD</span>
+          </div>
+        </header>
+
+        <div class="page-content buildings-page">
+          <section class="welcome-row buildings-welcome">
+            <div>
+              <p class="eyebrow">YOUR CAMPUS DIRECTORY</p>
+              <h1>Buildings &amp; classrooms</h1>
+              <p class="welcome-subtitle">Find your place to learn, create, and explore.</p>
+            </div>
+            <button class="button button-primary" id="open-room-dialog" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              Add classroom
+            </button>
+          </section>
+
+          <section class="stats-grid buildings-stats" aria-label="Campus facilities at a glance">
+            <article class="stat-card">
+              <div class="stat-top"><span class="stat-icon icon-lilac"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 20.5h17M5.5 20.5V8l6.5-4 6.5 4v12.5M9 10.5h1M14 10.5h1M9 14h1M14 14h1"/></svg></span><span class="stat-trend trend-green">ON CAMPUS</span></div>
+              <p class="stat-value" id="building-total">4</p><p class="stat-label">Campus buildings</p>
+              <div class="mini-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+            </article>
+            <article class="stat-card">
+              <div class="stat-top"><span class="stat-icon icon-peach"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h2v2H8zM14 8h2v2h-2zM8 14h2v2H8zM14 14h2v2h-2z"/></svg></span><span class="stat-trend trend-orange">LEARNING SPACES</span></div>
+              <p class="stat-value" id="room-total">53</p><p class="stat-label">Classrooms &amp; labs</p>
+              <div class="stat-progress"><span style="width: 76%"></span></div><p class="progress-caption">Across 13 floors</p>
+            </article>
+            <article class="stat-card">
+              <div class="stat-top"><span class="stat-icon icon-mint"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8 12 2.5 2.5L16 9"/></svg></span><span class="stat-trend trend-green" id="available-summary">12 open now</span></div>
+              <p class="stat-value" id="available-total">12</p><p class="stat-label">Rooms available</p>
+              <div class="attendance-track"><span style="width: 72%"></span></div><p class="progress-caption">Ready for your next class</p>
+            </article>
+            <article class="stat-card capacity-stat">
+              <div class="stat-top"><span class="stat-icon icon-blue"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><path d="M3.5 19v-1.5a5.5 5.5 0 0 1 11 0V19h-11ZM16 5.5a3 3 0 0 1 0 5.8M17 13a4.5 4.5 0 0 1 3.5 4.4V19H18"/></svg></span><span class="stat-trend trend-green">STUDENT SEATS</span></div>
+              <p class="stat-value" id="capacity-total">1,240</p><p class="stat-label">Total room capacity</p>
+              <div class="study-sparkline" aria-hidden="true"><svg viewBox="0 0 120 22" preserveAspectRatio="none"><path d="M1 17 18 12 35 15 52 6 69 11 86 4 103 8 119 2" /></svg></div>
+            </article>
+          </section>
+
+          <div class="campus-layout">
+            <section class="panel building-directory" aria-labelledby="building-list-title">
+              <div class="panel-heading">
+                <div><h2 id="building-list-title">Campus buildings</h2><p>Select a building to explore</p></div>
+                <span class="directory-count" id="directory-count">04</span>
+              </div>
+              <div class="building-list" id="building-list"></div>
+              <div class="directory-footer"><span class="campus-pulse"></span> Campus is open <span>·</span> 7:00 AM – 10:00 PM</div>
+            </section>
+
+            <section class="building-main" aria-live="polite">
+              <div class="building-hero">
+                <div class="building-hero-copy">
+                  <span class="building-kicker" id="building-kicker">ACADEMIC BUILDING</span>
+                  <h2 id="building-name">North Hall</h2>
+                  <p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 10.2c0 5-7 10.3-7 10.3S5 15.2 5 10.2a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.2"/></svg><span id="building-location">North campus · 120 College Avenue</span></p>
+                  <div class="building-hero-tags"><span id="building-floors">4 floors</span><span id="building-room-count">18 learning spaces</span></div>
+                </div>
+                <div class="campus-illustration" aria-hidden="true">
+                  <span class="illustration-sun"></span>
+                  <svg viewBox="0 0 220 165" fill="none">
+                    <path d="M15 145h192" stroke="#fff" stroke-opacity=".55" stroke-width="2"/>
+                    <path d="M51 144V53l59-32 58 32v91H51Z" fill="#fff" fill-opacity=".92"/>
+                    <path d="M42 56 110 17l68 39" stroke="#fff" stroke-width="5" stroke-linejoin="round"/>
+                    <path d="M71 69h17v18H71zM101 69h17v18h-17zM131 69h17v18h-17zM71 101h17v18H71zM131 101h17v18h-17z" fill="#9481e9"/>
+                    <path d="M101 105h18v39h-18z" fill="#d2c8fb"/>
+                    <path d="M34 144h151" stroke="#fff" stroke-width="5" stroke-linecap="round"/>
+                    <path d="M27 145h18M179 145h18" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/>
+                    <path d="M34 144c4-17 11-27 21-31M188 144c-3-13-9-21-19-25" stroke="#d7f0dc" stroke-width="4" stroke-linecap="round"/>
+                    <circle cx="28" cy="116" r="9" fill="#d7f0dc"/><circle cx="195" cy="121" r="10" fill="#d7f0dc"/>
+                  </svg>
+                  <span class="illustration-cloud cloud-one"></span><span class="illustration-cloud cloud-two"></span>
+                </div>
+              </div>
+
+              <div class="rooms-panel panel">
+                <div class="rooms-heading">
+                  <div><h2>Classrooms &amp; spaces</h2><p id="rooms-subtitle">Browse rooms in North Hall</p></div>
+                  <div class="room-filters" role="group" aria-label="Filter classrooms">
+                    <button class="room-filter active" data-room-filter="all" type="button">All <span id="all-room-count">18</span></button>
+                    <button class="room-filter" data-room-filter="available" type="button">Available</button>
+                    <button class="room-filter" data-room-filter="in-use" type="button">In use</button>
+                  </div>
+                </div>
+                <div class="room-content-layout">
+                  <div class="room-grid" id="room-grid"></div>
+                  <aside class="room-details" id="room-details" aria-label="Selected classroom details"></aside>
+                </div>
+              </div>
+            </section>
+          </div>
+          <footer class="page-footer"><span>Campus spaces, all in one place <span aria-hidden="true">✦</span></span><span id="last-updated">Live campus directory</span></footer>
+        </div>
+      </main>
+    </div>
+
+    <dialog class="task-dialog room-dialog" id="room-dialog" aria-labelledby="room-dialog-title">
+      <form method="dialog" class="dialog-close-form"><button class="dialog-close" aria-label="Close dialog">×</button></form>
+      <form id="new-room-form">
+        <p class="eyebrow">CAMPUS DIRECTORY</p>
+        <h2 id="room-dialog-title">Add a classroom</h2>
+        <p class="dialog-context">Add a learning space to <strong id="dialog-building-name">North Hall</strong>.</p>
+        <label for="room-number">Room name or number</label>
+        <input id="room-number" name="name" type="text" placeholder="e.g. Room 214" required maxlength="35" />
+        <div class="dialog-fields">
+          <div><label for="room-type">Room type</label><select id="room-type" name="type"><option>Classroom</option><option>Science lab</option><option>Lecture hall</option><option>Study room</option><option>Computer lab</option></select></div>
+          <div><label for="room-floor">Floor</label><input id="room-floor" name="floor" type="number" min="1" max="20" value="1" required /></div>
+        </div>
+        <div class="dialog-fields">
+          <div><label for="room-capacity">Seat capacity</label><input id="room-capacity" name="capacity" type="number" min="1" max="500" value="30" required /></div>
+          <div><label for="room-equipment">Equipment</label><input id="room-equipment" name="equipment" type="text" placeholder="Projector, whiteboard" maxlength="60" /></div>
+        </div>
+        <p class="form-error" id="room-form-error" role="alert" hidden></p>
+        <button class="button button-primary dialog-submit" type="submit">Add classroom <span aria-hidden="true">→</span></button>
+      </form>
+    </dialog>
+    <script src="buildings.js"></script>
+  </body>
+</html>
