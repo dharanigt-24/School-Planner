@@ -11,10 +11,10 @@ const days = [
 ];
 
 const scheduleItems = [
-  { id: "psy-101", code: "PSY 101", name: "Introduction to Psychology", days: ["mon", "wed"], start: "09:00", end: "10:15", location: "North Hall · Room 204", contact: "Dr. Sarah Chen", type: "class" },
-  { id: "math-202", code: "MATH 202", name: "Calculus II", days: ["tue", "thu"], start: "10:30", end: "11:45", location: "Science Hall · Room 312", contact: "Prof. Marcus Lee", type: "class" },
-  { id: "env-110", code: "ENV 110", name: "Environmental Science", days: ["mon", "wed"], start: "13:00", end: "14:15", location: "North Hall · Room 108", contact: "Dr. Emily Park", type: "class" },
-  { id: "eng-215", code: "ENG 215", name: "Creative Writing Workshop", days: ["tue", "thu"], start: "14:30", end: "15:45", location: "Arts Building · Room 06", contact: "Ms. Olivia Brooks", type: "class" },
+  { id: "psy-101", code: "PSY 101", name: "Introduction to Psychology", days: ["mon", "wed"], start: "09:00", end: "10:15", location: "North Hall · Room 204", contact: "Dr. Sarah Chen", teacherId: "sarah-chen", type: "class" },
+  { id: "math-202", code: "MATH 202", name: "Calculus II", days: ["tue", "thu"], start: "10:30", end: "11:45", location: "Science Hall · Room 312", contact: "Prof. Marcus Lee", teacherId: "marcus-lee", type: "class" },
+  { id: "env-110", code: "ENV 110", name: "Environmental Science", days: ["mon", "wed"], start: "13:00", end: "14:15", location: "North Hall · Room 108", contact: "Dr. Emily Park", teacherId: "emily-park", type: "class" },
+  { id: "eng-215", code: "ENG 215", name: "Creative Writing Workshop", days: ["tue", "thu"], start: "14:30", end: "15:45", location: "Arts Building · Room 06", contact: "Ms. Olivia Brooks", teacherId: "olivia-brooks", type: "class" },
   { id: "psychology-group", code: "STUDY GROUP", name: "Psychology Peer Review", days: ["mon"], start: "16:30", end: "17:30", location: "North Hall · Room 210", contact: "Student-led", type: "study" },
   { id: "calculus-group", code: "STUDY GROUP", name: "Calculus Study Circle", days: ["tue"], start: "16:00", end: "17:00", location: "Willow Library · Study Room 2", contact: "Student-led", type: "study" },
   { id: "biology-group", code: "STUDY GROUP", name: "Bio Lab Study Buddies", days: ["wed"], start: "15:30", end: "16:30", location: "Science Center · Commons", contact: "Student-led", type: "study" },
@@ -24,6 +24,8 @@ const scheduleItems = [
 
 const dayStart = 8 * 60;
 const dayEnd = 18 * 60;
+const teacherSchedules = window.CAMPUS_TEACHER_SCHEDULES;
+const teacherRules = window.CAMPUS_TEACHER_RULES;
 const grid = document.querySelector("#timetable-grid");
 const details = document.querySelector("#event-details");
 const weekRange = document.querySelector("#week-range");
@@ -98,6 +100,76 @@ function showScheduleFeedback(message, type) {
   feedback.hidden = false;
 }
 
+function getTeacherCalendarEvents(teacherId, occurrences, movingOccurrence) {
+  const schedule = teacherSchedules[teacherId];
+  if (!schedule) return null;
+
+  const events = [];
+  Object.entries(schedule).forEach(([dayKey, dayEvents]) => {
+    dayEvents.forEach(([start, end, type, title]) => {
+      if (type === "class") {
+        const representedByTimetable = occurrences.some((entry) => entry.id !== movingOccurrence.id
+          && entry.item.teacherId === teacherId && entry.dayKey === dayKey && entry.item.name === title);
+        const representsMovingOccurrence = dayKey === movingOccurrence.sourceDayKey && title === movingOccurrence.item.name;
+        if (representedByTimetable || representsMovingOccurrence) return;
+      }
+      events.push({ dayKey, start: toMinutes(start), end: toMinutes(end), type, title });
+    });
+  });
+  occurrences.forEach((entry) => {
+    if (entry.id === movingOccurrence.id || entry.item.teacherId !== teacherId) return;
+    events.push({
+      dayKey: entry.dayKey,
+      start: toMinutes(entry.start),
+      end: toMinutes(entry.end),
+      type: "class",
+      title: entry.item.name,
+    });
+  });
+  return events;
+}
+
+function getTeacherRuleViolation(occurrence, occurrences, targetDayKey, start, end) {
+  const teacherId = occurrence.item.teacherId;
+  if (!teacherId) return null;
+  const calendarEvents = getTeacherCalendarEvents(teacherId, occurrences, occurrence);
+  if (!calendarEvents) return `Scheduling rules are unavailable for ${occurrence.item.contact}.`;
+  if (!teacherRules.allowedDays.includes(targetDayKey)) {
+    return `${occurrence.item.contact} can only be scheduled Monday through Friday.`;
+  }
+  if (start < toMinutes(teacherRules.workStart) || end > toMinutes(teacherRules.workEnd)) {
+    return `Teacher schedules are limited to ${formatTime(teacherRules.workStart)}–${formatTime(teacherRules.workEnd)}.`;
+  }
+
+  const sameDayEvents = calendarEvents.filter((event) => event.dayKey === targetDayKey);
+  for (const event of sameDayEvents) {
+    const overlaps = start < event.end && end > event.start;
+    if (overlaps) {
+      return `${occurrence.item.contact} is already scheduled for ${event.title} (${formatTime(formatClock(event.start))}–${formatTime(formatClock(event.end))}).`;
+    }
+    if (event.type === "class") {
+      const gap = end <= event.start ? event.start - end : start - event.end;
+      if (gap < teacherRules.minimumClassBreakMinutes) {
+        return `Leave at least ${teacherRules.minimumClassBreakMinutes} minutes between ${occurrence.item.contact}'s classes.`;
+      }
+    }
+  }
+
+  const dailyTeachingMinutes = sameDayEvents
+    .filter((event) => event.type === "class")
+    .reduce((total, event) => total + event.end - event.start, end - start);
+  if (dailyTeachingMinutes > teacherRules.maxDailyTeachingMinutes) {
+    return `${occurrence.item.contact} would exceed the ${teacherRules.maxDailyTeachingMinutes / 60}-hour daily teaching limit.`;
+  }
+  const weeklyTeachingMinutes = calendarEvents
+    .filter((event) => event.type === "class")
+    .reduce((total, event) => total + event.end - event.start, end - start);
+  if (weeklyTeachingMinutes > teacherRules.maxWeeklyTeachingMinutes) {
+    return `${occurrence.item.contact} would exceed the ${teacherRules.maxWeeklyTeachingMinutes / 60}-hour weekly teaching limit.`;
+  }
+  return null;
+}
+
 function loadScheduleOverrides() {
   let serialized;
   try {
@@ -157,13 +229,18 @@ function moveOccurrence(occurrenceId, targetDayKey, requestedStart) {
   const duration = toMinutes(occurrence.end) - toMinutes(occurrence.start);
   const start = Math.max(dayStart, Math.min(dayEnd - duration, Math.round(requestedStart / 15) * 15));
   const end = start + duration;
+  if (targetDayKey === occurrence.dayKey && start === toMinutes(occurrence.start)) return true;
   const conflict = occurrences.find((entry) => entry.id !== occurrenceId && entry.dayKey === targetDayKey
     && start < toMinutes(entry.end) && end > toMinutes(entry.start));
   if (conflict) {
     showScheduleFeedback(`That time overlaps with ${conflict.item.name} (${formatTime(conflict.start)}–${formatTime(conflict.end)}).`, "error");
     return false;
   }
-  if (targetDayKey === occurrence.dayKey && start === toMinutes(occurrence.start)) return true;
+  const ruleViolation = getTeacherRuleViolation(occurrence, occurrences, targetDayKey, start, end);
+  if (ruleViolation) {
+    showScheduleFeedback(ruleViolation, "error");
+    return false;
+  }
 
   const nextOverrides = scheduleOverrides.filter((entry) => entry.occurrenceId !== occurrenceId);
   if (targetDayKey !== occurrence.sourceDayKey || start !== toMinutes(occurrence.item.start)) {

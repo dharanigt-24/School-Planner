@@ -1,5 +1,6 @@
 document.documentElement.classList.add("js");
 
+const teacherSchedules = window.CAMPUS_TEACHER_SCHEDULES;
 const teachers = [
   {
     id: "sarah-chen",
@@ -13,13 +14,7 @@ const teachers = [
     initials: "SC",
     color: "lilac",
     bio: "Curious about how we think, learn, and connect. Happy to talk research, study strategies, or your next big question.",
-    schedule: {
-      mon: [["09:00", "10:15", "class", "Introduction to Psychology", "North Hall · 204"], ["10:30", "12:00", "office", "Student office hours", "North Hall · 204B"], ["13:00", "14:15", "class", "Cognitive Science", "North Hall · 208"]],
-      tue: [["09:00", "11:00", "office", "Student office hours", "North Hall · 204B"], ["13:00", "14:15", "class", "Introduction to Psychology", "North Hall · 204"]],
-      wed: [["09:00", "10:15", "class", "Introduction to Psychology", "North Hall · 204"], ["11:00", "12:30", "office", "Student office hours", "North Hall · 204B"], ["14:00", "15:00", "class", "Research seminar", "North Hall · 212"]],
-      thu: [["10:00", "11:15", "class", "Cognitive Science", "North Hall · 208"], ["13:00", "15:00", "office", "Student office hours", "North Hall · 204B"]],
-      fri: [["09:30", "11:30", "office", "Student office hours", "North Hall · 204B"], ["13:30", "14:45", "class", "Introduction to Psychology", "North Hall · 204"]],
-    },
+    schedule: teacherSchedules["sarah-chen"],
   },
   {
     id: "marcus-lee",
@@ -33,13 +28,7 @@ const teachers = [
     initials: "ML",
     color: "blue",
     bio: "Making the beautiful patterns in mathematics a little easier to see. Bring your problem sets, proof ideas, and questions.",
-    schedule: {
-      mon: [["08:30", "09:45", "class", "Calculus II", "Science Hall · 312"], ["10:00", "11:30", "office", "Drop-in problem solving", "North Hall · 318"], ["13:00", "14:15", "class", "Applied Mathematics", "North Hall · 306"]],
-      tue: [["09:00", "10:30", "office", "Drop-in problem solving", "North Hall · 318"], ["11:00", "12:15", "class", "Calculus II", "Science Hall · 312"], ["14:00", "15:15", "class", "Applied Mathematics", "North Hall · 306"]],
-      wed: [["10:30", "11:45", "class", "Calculus II", "Science Hall · 312"], ["13:00", "15:00", "office", "Drop-in problem solving", "North Hall · 318"]],
-      thu: [["08:30", "09:45", "class", "Applied Mathematics", "North Hall · 306"], ["10:00", "11:30", "office", "Drop-in problem solving", "North Hall · 318"], ["13:00", "14:15", "class", "Calculus II", "Science Hall · 312"]],
-      fri: [["09:00", "10:15", "class", "Calculus II", "Science Hall · 312"], ["11:00", "12:30", "office", "Drop-in problem solving", "North Hall · 318"]],
-    },
+    schedule: teacherSchedules["marcus-lee"],
   },
   {
     id: "emily-park",
@@ -53,13 +42,7 @@ const teachers = [
     initials: "EP",
     color: "mint",
     bio: "Field researcher, campus gardener, and advocate for a more sustainable future. Ask me about labs, fieldwork, or local ecosystems.",
-    schedule: {
-      mon: [["09:30", "11:00", "class", "Conservation Biology", "Science Center · 214"], ["11:30", "13:00", "office", "Student office hours", "Science Center · 226"], ["14:00", "15:15", "class", "Environmental Science", "Room 108"]],
-      tue: [["09:00", "11:00", "office", "Student office hours", "Science Center · 226"], ["13:00", "15:00", "class", "Field ecology lab", "Science Center · Lab 2"]],
-      wed: [["13:00", "14:15", "class", "Environmental Science", "Room 108"], ["14:30", "16:00", "office", "Student office hours", "Science Center · 226"]],
-      thu: [["09:00", "10:15", "class", "Conservation Biology", "Science Center · 214"], ["11:00", "12:30", "office", "Student office hours", "Science Center · 226"]],
-      fri: [["09:00", "11:00", "class", "Field ecology lab", "Outdoor classroom"], ["13:00", "15:00", "office", "Student office hours", "Science Center · 226"]],
-    },
+    schedule: teacherSchedules["emily-park"],
   },
   {
     id: "olivia-brooks",
@@ -73,13 +56,7 @@ const teachers = [
     initials: "OB",
     color: "peach",
     bio: "Writer and enthusiastic reader of first drafts. Come by to talk story structure, revision, or the book you can't put down.",
-    schedule: {
-      mon: [["10:00", "11:15", "class", "Writing & Rhetoric", "Arts Building · 08"], ["13:00", "14:30", "office", "Writing consultations", "Arts Building · 112"]],
-      tue: [["09:00", "10:30", "office", "Writing consultations", "Arts Building · 112"], ["13:00", "14:15", "class", "Creative Writing Workshop", "Arts Building · 06"]],
-      wed: [["10:00", "11:15", "class", "Writing & Rhetoric", "Arts Building · 08"], ["12:00", "14:00", "office", "Writing consultations", "Arts Building · 112"]],
-      thu: [["09:00", "10:30", "office", "Writing consultations", "Arts Building · 112"], ["14:30", "15:45", "class", "Creative Writing Workshop", "Arts Building · 06"]],
-      fri: [["10:00", "11:15", "class", "Writing & Rhetoric", "Arts Building · 08"], ["12:00", "13:30", "office", "Writing consultations", "Arts Building · 112"]],
-    },
+    schedule: teacherSchedules["olivia-brooks"],
   },
   {
     id: "daniel-kim",
@@ -93,13 +70,7 @@ const teachers = [
     initials: "DK",
     color: "gold",
     bio: "Exploring the tiny systems that make life possible. Always glad to help with lab reports, research ideas, and microscope mysteries.",
-    schedule: {
-      mon: [["08:30", "10:30", "class", "Cellular Biology lab", "Science Center · Lab 4"], ["11:00", "12:30", "office", "Student office hours", "Science Center · 314"], ["14:00", "15:15", "class", "Genetics", "Science Center · 208"]],
-      tue: [["10:00", "11:15", "class", "Cellular Biology", "Science Center · 208"], ["12:30", "14:30", "office", "Student office hours", "Science Center · 314"]],
-      wed: [["09:00", "10:30", "office", "Student office hours", "Science Center · 314"], ["13:00", "15:00", "class", "Cellular Biology lab", "Science Center · Lab 4"]],
-      thu: [["10:00", "11:15", "class", "Genetics", "Science Center · 208"], ["12:00", "14:00", "office", "Student office hours", "Science Center · 314"]],
-      fri: [["09:00", "10:15", "class", "Cellular Biology", "Science Center · 208"], ["11:00", "12:30", "office", "Student office hours", "Science Center · 314"]],
-    },
+    schedule: teacherSchedules["daniel-kim"],
   },
   {
     id: "aisha-patel",
@@ -113,13 +84,7 @@ const teachers = [
     initials: "AP",
     color: "rose",
     bio: "Stories from the past help us make sense of the present. Let's talk primary sources, public history, and whose stories get told.",
-    schedule: {
-      mon: [["09:00", "10:15", "class", "Modern World History", "Humanities · 201"], ["11:00", "13:00", "office", "Student office hours", "Willow Library · 402"], ["14:00", "15:15", "class", "Public History", "Humanities · 106"]],
-      tue: [["09:30", "11:30", "office", "Student office hours", "Willow Library · 402"], ["13:00", "14:15", "class", "Modern World History", "Humanities · 201"]],
-      wed: [["09:00", "10:15", "class", "Modern World History", "Humanities · 201"], ["11:00", "12:00", "office", "Student office hours", "Willow Library · 402"]],
-      thu: [["10:00", "11:15", "class", "Public History", "Humanities · 106"], ["12:00", "14:00", "office", "Student office hours", "Willow Library · 402"]],
-      fri: [["09:30", "11:30", "office", "Student office hours", "Willow Library · 402"]],
-    },
+    schedule: teacherSchedules["aisha-patel"],
   },
 ];
 
