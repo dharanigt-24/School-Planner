@@ -115,6 +115,28 @@
   color: #b7615b;
 }
 
+.teacher-conflicts {
+  margin: -2px 0 11px;
+  padding: 9px 11px;
+  border: 1px solid #f1dfdd;
+  border-radius: 7px;
+  background: #fff6f5;
+  color: #9c4e49;
+  font-size: 9px;
+  line-height: 1.5;
+}
+
+.teacher-conflicts[hidden] {
+  display: none;
+}
+
+.teacher-conflicts ul {
+  display: grid;
+  gap: 3px;
+  margin: 5px 0 0;
+  padding-left: 16px;
+}
+
 .timetable-legend {
   display: flex;
   align-items: center;
@@ -315,6 +337,11 @@
 .timetable-event.dragging {
   opacity: .35;
   cursor: grabbing;
+}
+
+.timetable-event.teacher-conflict {
+  border-color: #d9877d;
+  box-shadow: inset 0 0 0 1px #d9877d;
 }
 
 .timetable-event:focus-visible {

@@ -30,6 +30,9 @@ const grid = document.querySelector("#timetable-grid");
 const details = document.querySelector("#event-details");
 const weekRange = document.querySelector("#week-range");
 const feedback = document.querySelector("#timetable-feedback");
+const teacherConflictsRegion = document.querySelector("#teacher-conflicts");
+const teacherConflictTitle = document.querySelector("#teacher-conflicts-title");
+const teacherConflictList = document.querySelector("#teacher-conflict-list");
 const today = new Date();
 const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 const currentMonday = new Date(todayStart);
@@ -168,6 +171,69 @@ function getTeacherRuleViolation(occurrence, occurrences, targetDayKey, start, e
     return `${occurrence.item.contact} would exceed the ${teacherRules.maxWeeklyTeachingMinutes / 60}-hour weekly teaching limit.`;
   }
   return null;
+}
+
+function addTeacherConflict(conflicts, teacherId, dayKey, first, second, occurrenceIds) {
+  const teacherName = scheduleItems.find((item) => item.teacherId === teacherId)?.contact || teacherId;
+  const day = days.find((entry) => entry.key === dayKey);
+  conflicts.push({
+    dayKey,
+    start: Math.min(first.start, second.start),
+    occurrenceIds,
+    message: `${teacherName} · ${day.label}: ${first.title} (${formatTime(formatClock(first.start))}–${formatTime(formatClock(first.end))}) overlaps ${second.title} (${formatTime(formatClock(second.start))}–${formatTime(formatClock(second.end))}).`,
+  });
+}
+
+function findTeacherConflicts(occurrences) {
+  const conflicts = [];
+  occurrences.forEach((occurrence) => {
+    const teacherId = occurrence.item.teacherId;
+    if (!teacherId) return;
+    const schedule = teacherSchedules[teacherId];
+    (schedule?.[occurrence.dayKey] || []).forEach(([start, end, , title]) => {
+      const eventStart = toMinutes(start);
+      const eventEnd = toMinutes(end);
+      if (title === occurrence.item.name && eventStart === toMinutes(occurrence.start) && eventEnd === toMinutes(occurrence.end)) return;
+      if (toMinutes(occurrence.start) < eventEnd && toMinutes(occurrence.end) > eventStart) {
+        addTeacherConflict(conflicts, teacherId, occurrence.dayKey, {
+          title: occurrence.item.name,
+          start: toMinutes(occurrence.start),
+          end: toMinutes(occurrence.end),
+        }, { title, start: eventStart, end: eventEnd }, [occurrence.id]);
+      }
+    });
+  });
+
+  occurrences.forEach((first, index) => {
+    if (!first.item.teacherId || first.item.type !== "class") return;
+    occurrences.slice(index + 1).forEach((second) => {
+      if (second.item.teacherId !== first.item.teacherId || second.item.type !== "class" || second.dayKey !== first.dayKey) return;
+      if (toMinutes(first.start) < toMinutes(second.end) && toMinutes(first.end) > toMinutes(second.start)) {
+        addTeacherConflict(conflicts, first.item.teacherId, first.dayKey, {
+          title: first.item.name,
+          start: toMinutes(first.start),
+          end: toMinutes(first.end),
+        }, {
+          title: second.item.name,
+          start: toMinutes(second.start),
+          end: toMinutes(second.end),
+        }, [first.id, second.id]);
+      }
+    });
+  });
+
+  return conflicts.sort((first, second) => days.findIndex((day) => day.key === first.dayKey)
+    - days.findIndex((day) => day.key === second.dayKey) || first.start - second.start);
+}
+
+function renderTeacherConflicts(conflicts) {
+  teacherConflictsRegion.hidden = conflicts.length === 0;
+  teacherConflictTitle.textContent = `${conflicts.length} teacher scheduling ${conflicts.length === 1 ? "conflict" : "conflicts"} detected`;
+  teacherConflictList.replaceChildren(...conflicts.map((conflict) => {
+    const item = document.createElement("li");
+    item.textContent = conflict.message;
+    return item;
+  }));
 }
 
 function normalizeRoomLabel(location) {
@@ -344,16 +410,21 @@ function createDayHeader(day, date, index) {
   return heading;
 }
 
-function createEventButton(occurrence) {
+function createEventButton(occurrence, conflicts = []) {
   const { item, id: occurrenceId, dayKey, start, end, date } = occurrence;
   const day = days.find((entry) => entry.key === dayKey);
   const button = document.createElement("button");
   button.type = "button";
   button.className = `timetable-event event-${item.type}`;
   button.setAttribute("aria-pressed", String(occurrenceId === selectedOccurrenceId));
-  button.setAttribute("aria-label", `${item.name}, ${day.label} ${new Intl.DateTimeFormat("en", { month: "long", day: "numeric" }).format(date)}, ${formatTime(start)} to ${formatTime(end)}, ${item.location}. Use arrow keys to reschedule.`);
+  const conflictLabel = conflicts.length ? ` Teacher scheduling conflict: ${conflicts.map((conflict) => conflict.message).join(" ")}` : "";
+  button.setAttribute("aria-label", `${item.name}, ${day.label} ${new Intl.DateTimeFormat("en", { month: "long", day: "numeric" }).format(date)}, ${formatTime(start)} to ${formatTime(end)}, ${item.location}. Use arrow keys to reschedule.${conflictLabel}`);
   button.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown ArrowLeft ArrowRight");
   button.dataset.occurrence = occurrenceId;
+  if (conflicts.length) {
+    button.classList.add("teacher-conflict");
+    button.title = conflicts.map((conflict) => conflict.message).join("\n");
+  }
   button.style.top = `${toMinutes(start) - dayStart}px`;
   button.style.height = `${toMinutes(end) - toMinutes(start)}px`;
 
@@ -449,6 +520,8 @@ function renderEventDetails() {
 function renderTimetable() {
   grid.replaceChildren();
   const occurrences = getWeekOccurrences();
+  const teacherConflicts = findTeacherConflicts(occurrences);
+  renderTeacherConflicts(teacherConflicts);
   if (!occurrences.some((occurrence) => occurrence.id === selectedOccurrenceId)) {
     selectedOccurrenceId = occurrences[0]?.id || null;
   }
@@ -481,7 +554,8 @@ function renderTimetable() {
       column.append(emptyLabel);
     }
     dayOccurrences.forEach((occurrence) => {
-      column.append(createEventButton(occurrence));
+      const occurrenceConflicts = teacherConflicts.filter((conflict) => conflict.occurrenceIds.includes(occurrence.id));
+      column.append(createEventButton(occurrence, occurrenceConflicts));
     });
     grid.append(column);
   });
