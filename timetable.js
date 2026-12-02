@@ -10,7 +10,7 @@ const days = [
   { key: "sun", label: "Sunday", short: "Sun" },
 ];
 
-const scheduleItems = [
+const initialScheduleItems = [
   { id: "psy-101", code: "PSY 101", name: "Introduction to Psychology", days: ["mon", "wed"], start: "09:00", end: "10:15", location: "North Hall · Room 204", contact: "Dr. Sarah Chen", teacherId: "sarah-chen", type: "class" },
   { id: "math-202", code: "MATH 202", name: "Calculus II", days: ["tue", "thu"], start: "10:30", end: "11:45", location: "Science Hall · Room 312", contact: "Prof. Marcus Lee", teacherId: "marcus-lee", type: "class" },
   { id: "env-110", code: "ENV 110", name: "Environmental Science", days: ["mon", "wed"], start: "13:00", end: "14:15", location: "North Hall · Room 108", contact: "Dr. Emily Park", teacherId: "emily-park", type: "class" },
@@ -20,6 +20,14 @@ const scheduleItems = [
   { id: "biology-group", code: "STUDY GROUP", name: "Bio Lab Study Buddies", days: ["wed"], start: "15:30", end: "16:30", location: "Science Center · Commons", contact: "Student-led", type: "study" },
   { id: "writing-group", code: "STUDY GROUP", name: "The Draft Room", days: ["thu"], start: "16:00", end: "17:00", location: "Arts Building · Studio 3", contact: "Student-led", type: "study" },
   { id: "climate-group", code: "STUDY GROUP", name: "Campus Climate Collective", days: ["fri"], start: "13:00", end: "14:00", location: "Science Center · Green Lab", contact: "Student-led", type: "study" },
+];
+const teacherOptions = [
+  { id: "sarah-chen", name: "Dr. Sarah Chen" },
+  { id: "marcus-lee", name: "Prof. Marcus Lee" },
+  { id: "emily-park", name: "Dr. Emily Park" },
+  { id: "olivia-brooks", name: "Ms. Olivia Brooks" },
+  { id: "daniel-kim", name: "Dr. Daniel Kim" },
+  { id: "aisha-patel", name: "Dr. Aisha Patel" },
 ];
 
 const dayStart = 8 * 60;
@@ -44,6 +52,11 @@ const generationDialog = document.querySelector("#timetable-generation-dialog");
 const generationSummary = document.querySelector("#generation-summary");
 const generationPreviewList = document.querySelector("#generation-preview-list");
 const generationError = document.querySelector("#generation-error");
+const meetingDialog = document.querySelector("#meeting-dialog");
+const meetingForm = document.querySelector("#meeting-form");
+const meetingFormError = document.querySelector("#meeting-form-error");
+const meetingDeleteDialog = document.querySelector("#meeting-delete-dialog");
+const meetingDeleteName = document.querySelector("#meeting-delete-name");
 const today = new Date();
 const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 const currentMonday = new Date(todayStart);
@@ -51,12 +64,16 @@ currentMonday.setDate(todayStart.getDate() - ((todayStart.getDay() + 6) % 7));
 const storageKey = "campus-weekly-timetable-v1";
 let weekStart = new Date(currentMonday);
 let selectedOccurrenceId = null;
+let scheduleItems = initialScheduleItems.map((item) => ({ ...item, days: [...item.days] }));
 let scheduleOverrides = [];
 let weeklyPlacements = [];
 let pointerDrag = null;
 let subjectPeriodRestrictions = new Map();
 let subjectPeriodRulesAvailable = true;
 let pendingWeeklyPlacements = null;
+let editingMeetingId = null;
+let deletingMeetingId = null;
+let meetingIdSequence = 0;
 
 function toMinutes(value) {
   const [hours, minutes] = value.split(":").map(Number);
@@ -93,14 +110,39 @@ function getOccurrenceId(item, date) {
   return `${item.id}@${formatDateKey(date)}`;
 }
 
+function isValidScheduleItem(item) {
+  const validTime = (value) => typeof value === "string" && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+    && toMinutes(value) >= dayStart && toMinutes(value) <= dayEnd && toMinutes(value) % 15 === 0;
+  return item && typeof item.id === "string" && /^[a-z0-9-]+$/i.test(item.id)
+    && typeof item.code === "string" && item.code.trim().length > 0 && item.code.length <= 30
+    && typeof item.name === "string" && item.name.trim().length > 0 && item.name.length <= 100
+    && Array.isArray(item.days) && item.days.length > 0
+    && item.days.every((key) => days.some((day) => day.key === key))
+    && new Set(item.days).size === item.days.length
+    && validTime(item.start) && validTime(item.end) && toMinutes(item.start) < toMinutes(item.end)
+    && typeof item.location === "string" && item.location.trim().length > 0 && item.location.length <= 100
+    && typeof item.contact === "string" && item.contact.trim().length > 0 && item.contact.length <= 100
+    && (item.type === "study" || (item.type === "class" && typeof item.teacherId === "string"
+      && Object.prototype.hasOwnProperty.call(teacherSchedules, item.teacherId)));
+}
+
+function isValidScheduleItems(items) {
+  return Array.isArray(items) && items.every(isValidScheduleItem)
+    && new Set(items.map((item) => item.id)).size === items.length;
+}
+
 function isValidOverride(override) {
+  return isValidOverrideForItems(override, scheduleItems);
+}
+
+function isValidOverrideForItems(override, items) {
   if (!override || typeof override.occurrenceId !== "string" || typeof override.day !== "string"
     || !days.some((day) => day.key === override.day) || typeof override.start !== "string") return false;
   const separator = override.occurrenceId.lastIndexOf("@");
   if (separator <= 0) return false;
   const itemId = override.occurrenceId.slice(0, separator);
   const dateKey = override.occurrenceId.slice(separator + 1);
-  const item = scheduleItems.find((entry) => entry.id === itemId);
+  const item = items.find((entry) => entry.id === itemId);
   if (!item || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !/^\d{2}:\d{2}$/.test(override.start)) return false;
   const [year, month, dayOfMonth] = dateKey.split("-").map(Number);
   const sourceDate = new Date(year, month - 1, dayOfMonth);
@@ -208,8 +250,10 @@ function addTeacherConflict(conflicts, teacherId, dayKey, first, second, occurre
   const day = days.find((entry) => entry.key === dayKey);
   conflicts.push({
     type: "teacher",
+    teacherId,
     dayKey,
     start: Math.min(first.start, second.start),
+    end: Math.max(first.end, second.end),
     occurrenceIds,
     message: `${teacherName} · ${day.label}: ${first.title} (${formatTime(formatClock(first.start))}–${formatTime(formatClock(first.end))}) overlaps ${second.title} (${formatTime(formatClock(second.start))}–${formatTime(formatClock(second.end))}).`,
   });
@@ -306,8 +350,10 @@ function findClassroomConflicts(occurrences) {
       const day = days.find((entry) => entry.key === first.dayKey);
       conflicts.push({
         type: "classroom",
+        roomLabel,
         dayKey: first.dayKey,
         start: Math.min(firstStart, secondStart),
+        end: Math.max(firstEnd, secondEnd),
         occurrenceIds: [first.id, second.id],
         message: `Room ${first.item.location} · ${day.label}: ${first.item.name} (${formatTime(first.start)}–${formatTime(first.end)}) overlaps ${second.item.name} (${formatTime(second.start)}–${formatTime(second.end)}).`,
       });
@@ -400,6 +446,7 @@ function findSubjectPeriodConflicts(occurrences) {
       type: "subject",
       dayKey: occurrence.dayKey,
       start: toMinutes(occurrence.start),
+      end: toMinutes(occurrence.end),
       occurrenceIds: [occurrence.id],
       message: `${occurrence.item.code} · ${day.label}: ${occurrence.item.name} (${formatTime(occurrence.start)}–${formatTime(occurrence.end)}) violates its subject period restriction. ${violation}`,
     });
@@ -409,6 +456,7 @@ function findSubjectPeriodConflicts(occurrences) {
 }
 
 function loadScheduleOverrides() {
+  scheduleItems = initialScheduleItems.map((item) => ({ ...item, days: [...item.days] }));
   scheduleOverrides = [];
   weeklyPlacements = [];
   let serialized;
@@ -429,48 +477,57 @@ function loadScheduleOverrides() {
     showScheduleFeedback("Saved timetable changes could not be loaded. The sample schedule is shown instead.", "error");
     return;
   }
-  const valid = saved && (saved.version === 1 || saved.version === 2) && Array.isArray(saved.overrides)
-    && saved.overrides.every(isValidOverride)
+  const supportedVersion = saved && [1, 2, 3].includes(saved.version);
+  const savedItems = saved?.version === 3 ? saved.scheduleItems : initialScheduleItems;
+  if (!supportedVersion || !isValidScheduleItems(savedItems)) {
+    console.error("Saved timetable definitions did not match the expected format.");
+    showScheduleFeedback("Saved timetable definitions have an unsupported format. The sample schedule is shown instead.", "error");
+    return;
+  }
+  scheduleItems = savedItems.map((item) => ({ ...item, days: [...item.days] }));
+  const savedPlacements = saved.version >= 2 ? saved.weeklyPlacements : [];
+  const valid = Array.isArray(saved.overrides) && saved.overrides.every(isValidOverride)
     && new Set(saved.overrides.map((override) => override.occurrenceId)).size === saved.overrides.length
-    && (saved.version === 1 || (Array.isArray(saved.weeklyPlacements)
-      && saved.weeklyPlacements.every(isValidWeeklyPlacement)
-      && new Set(saved.weeklyPlacements.map((placement) => `${placement.itemId}:${placement.sourceDayKey}`)).size === saved.weeklyPlacements.length));
+    && Array.isArray(savedPlacements) && savedPlacements.every(isValidWeeklyPlacement)
+    && new Set(savedPlacements.map((placement) => `${placement.itemId}:${placement.sourceDayKey}`)).size === savedPlacements.length;
   if (!valid) {
     console.error("Saved timetable changes did not match the expected format.");
+    scheduleItems = initialScheduleItems.map((item) => ({ ...item, days: [...item.days] }));
     showScheduleFeedback("Saved timetable changes have an unsupported format. The sample schedule is shown instead.", "error");
     return;
   }
   scheduleOverrides = saved.overrides;
-  if (saved.version === 2) weeklyPlacements = saved.weeklyPlacements;
+  weeklyPlacements = savedPlacements;
 }
 
-function persistScheduleState(nextOverrides, nextWeeklyPlacements, errorMessage) {
+function persistScheduleState(nextOverrides, nextWeeklyPlacements, errorMessage, nextScheduleItems = scheduleItems) {
   try {
     window.localStorage.setItem(storageKey, JSON.stringify({
-      version: 2,
+      version: 3,
       overrides: nextOverrides,
       weeklyPlacements: nextWeeklyPlacements,
+      scheduleItems: nextScheduleItems,
     }));
   } catch (error) {
     console.error("Could not save timetable changes.", error);
     showScheduleFeedback(errorMessage, "error");
     return false;
   }
+  scheduleItems = nextScheduleItems;
   scheduleOverrides = nextOverrides;
   weeklyPlacements = nextWeeklyPlacements;
   return true;
 }
 
-function getWeekOccurrences() {
-  return scheduleItems.flatMap((item) => item.days.map((sourceDayKey) => {
+function getRecurringOccurrences(items = scheduleItems, placements = weeklyPlacements) {
+  return items.flatMap((item) => item.days.map((sourceDayKey) => {
     const sourceDayIndex = days.findIndex((day) => day.key === sourceDayKey);
     const sourceDate = addDays(weekStart, sourceDayIndex);
     const occurrenceId = getOccurrenceId(item, sourceDate);
-    const override = scheduleOverrides.find((entry) => entry.occurrenceId === occurrenceId);
-    const weeklyPlacement = getWeeklyPlacement(item.id, sourceDayKey);
-    const dayKey = override?.day || weeklyPlacement?.day || sourceDayKey;
+    const weeklyPlacement = placements.find((entry) => entry.itemId === item.id && entry.sourceDayKey === sourceDayKey);
+    const dayKey = weeklyPlacement?.day || sourceDayKey;
     const dayIndex = days.findIndex((day) => day.key === dayKey);
-    const start = override?.start || weeklyPlacement?.start || item.start;
+    const start = weeklyPlacement?.start || item.start;
     const duration = toMinutes(item.end) - toMinutes(item.start);
     return {
       id: occurrenceId,
@@ -482,6 +539,105 @@ function getWeekOccurrences() {
       end: formatClock(toMinutes(start) + duration),
     };
   }));
+}
+
+function getWeekOccurrences() {
+  return getRecurringOccurrences().map((occurrence) => {
+    const override = scheduleOverrides.find((entry) => entry.occurrenceId === occurrence.id);
+    if (!override) return occurrence;
+    const dayIndex = days.findIndex((day) => day.key === override.day);
+    const duration = toMinutes(occurrence.item.end) - toMinutes(occurrence.item.start);
+    return {
+      ...occurrence,
+      dayKey: override.day,
+      date: addDays(weekStart, dayIndex),
+      start: override.start,
+      end: formatClock(toMinutes(override.start) + duration),
+    };
+  });
+}
+
+function getManualScheduleViolation(itemId, nextItems, nextPlacements) {
+  const previousOccurrences = getRecurringOccurrences();
+  const nextOccurrences = getRecurringOccurrences(nextItems, nextPlacements);
+  const nextItemOccurrences = nextOccurrences.filter((occurrence) => occurrence.item.id === itemId);
+  const teacherConflicts = findTeacherConflicts(nextOccurrences);
+  const previousTeacherConflicts = findTeacherConflicts(previousOccurrences);
+  const classroomConflicts = findClassroomConflicts(nextOccurrences);
+  const previousClassroomConflicts = findClassroomConflicts(previousOccurrences);
+
+  for (const occurrence of nextItemOccurrences) {
+    const previous = previousOccurrences.find((entry) => entry.id === occurrence.id);
+    const scheduleChanged = !previous || previous.dayKey !== occurrence.dayKey
+      || previous.start !== occurrence.start || previous.end !== occurrence.end;
+    const locationChanged = !previous
+      || normalizeRoomLabel(previous.item.location) !== normalizeRoomLabel(occurrence.item.location);
+    const codeChanged = !previous || previous.item.code.trim().toLowerCase() !== occurrence.item.code.trim().toLowerCase();
+    const teacherChanged = !previous || previous.item.teacherId !== occurrence.item.teacherId;
+    const nameChanged = !previous || previous.item.name !== occurrence.item.name;
+
+    if (scheduleChanged || locationChanged) {
+      const roomConflict = classroomConflicts.find((conflict) => conflict.occurrenceIds.includes(occurrence.id));
+      if (roomConflict) {
+        const alreadyExisted = previousClassroomConflicts.some((conflict) => conflict.dayKey === roomConflict.dayKey
+          && conflict.start === roomConflict.start && conflict.end === roomConflict.end
+          && conflict.roomLabel === roomConflict.roomLabel
+          && conflict.occurrenceIds.slice().sort().join(":") === roomConflict.occurrenceIds.slice().sort().join(":"));
+        if (!alreadyExisted) return roomConflict.message;
+      }
+    }
+
+    if (scheduleChanged) {
+      const overlap = nextOccurrences.find((entry) => entry.id !== occurrence.id && entry.dayKey === occurrence.dayKey
+        && toMinutes(occurrence.start) < toMinutes(entry.end) && toMinutes(occurrence.end) > toMinutes(entry.start));
+      if (overlap) {
+        return `That time overlaps with ${overlap.item.name} (${formatTime(overlap.start)}–${formatTime(overlap.end)}).`;
+      }
+    }
+
+    if (occurrence.item.type !== "class") continue;
+    if (!subjectPeriodRulesAvailable && (scheduleChanged || codeChanged)) {
+      return "Subject period restrictions could not be loaded; class scheduling is unavailable.";
+    }
+    if (scheduleChanged || codeChanged) {
+      const subjectViolation = getSubjectPeriodViolation(occurrence, occurrence.dayKey,
+        toMinutes(occurrence.start), toMinutes(occurrence.end));
+      if (subjectViolation) {
+        const oldViolation = previous && previous.item.code.trim().toLowerCase() === occurrence.item.code.trim().toLowerCase()
+          ? getSubjectPeriodViolation(previous, previous.dayKey, toMinutes(previous.start), toMinutes(previous.end))
+          : null;
+        if (!oldViolation) return subjectViolation;
+      }
+    }
+
+    if (scheduleChanged || teacherChanged || nameChanged) {
+      if (!teacherRules || !teacherSchedules) return "Teacher scheduling rules are unavailable; class scheduling is unavailable.";
+      const ruleViolation = getTeacherRuleViolation(occurrence, nextOccurrences, occurrence.dayKey,
+        toMinutes(occurrence.start), toMinutes(occurrence.end));
+      const sameTeacherAndTime = previous && previous.item.teacherId === occurrence.item.teacherId
+        && previous.dayKey === occurrence.dayKey && previous.start === occurrence.start && previous.end === occurrence.end;
+      const previousRuleViolation = sameTeacherAndTime
+        ? getTeacherRuleViolation(previous, previousOccurrences, previous.dayKey, toMinutes(previous.start), toMinutes(previous.end))
+        : null;
+      if (ruleViolation && !previousRuleViolation) return ruleViolation;
+
+      const hasProfileBreak = hasTeacherProfileBreakConflict(occurrence);
+      const hadProfileBreak = sameTeacherAndTime && hasTeacherProfileBreakConflict(previous);
+      if (hasProfileBreak && !hadProfileBreak) {
+        return `Leave at least ${teacherRules.minimumClassBreakMinutes} minutes between ${occurrence.item.contact}'s classes.`;
+      }
+
+      const teacherConflict = teacherConflicts.find((conflict) => conflict.occurrenceIds.includes(occurrence.id));
+      if (teacherConflict) {
+        const alreadyExisted = previous && previousTeacherConflicts.some((conflict) => conflict.teacherId === teacherConflict.teacherId
+          && conflict.dayKey === teacherConflict.dayKey && conflict.start === teacherConflict.start
+          && conflict.end === teacherConflict.end
+          && conflict.occurrenceIds.slice().sort().join(":") === teacherConflict.occurrenceIds.slice().sort().join(":"));
+        if (!alreadyExisted) return teacherConflict.message;
+      }
+    }
+  }
+  return null;
 }
 
 function createGeneratedOccurrence(meeting, dayKey, start) {
@@ -895,7 +1051,155 @@ function renderEventDetails() {
   const contactValue = document.createElement("strong");
   contactValue.textContent = item.contact;
   contactItem.append(contactLabel, contactValue);
-  details.append(heading, dateItem, locationItem, contactItem);
+  const actions = document.createElement("div");
+  actions.className = "event-detail-actions";
+  const editButton = document.createElement("button");
+  editButton.type = "button";
+  editButton.textContent = "Edit recurring series";
+  editButton.addEventListener("click", () => openMeetingEditor(item));
+  const deleteButton = document.createElement("button");
+  deleteButton.type = "button";
+  deleteButton.className = "event-delete-button";
+  deleteButton.textContent = "Delete recurring series";
+  deleteButton.addEventListener("click", () => openMeetingDeleteConfirmation(item));
+  actions.append(editButton, deleteButton);
+  details.append(heading, dateItem, locationItem, contactItem, actions);
+}
+
+function updateMeetingTypeFields() {
+  const isClass = document.querySelector("#meeting-type").value === "class";
+  document.querySelector("#class-meeting-fields").hidden = !isClass;
+  document.querySelector("#study-meeting-fields").hidden = isClass;
+  document.querySelector("#meeting-code").required = isClass;
+  document.querySelector("#meeting-teacher").required = isClass;
+  document.querySelector("#meeting-contact").required = !isClass;
+}
+
+function openMeetingEditor(item = null) {
+  editingMeetingId = item?.id || null;
+  meetingForm.reset();
+  meetingFormError.hidden = true;
+  meetingFormError.textContent = "";
+  document.querySelector("#meeting-dialog-title").textContent = item ? "Edit recurring series" : "Add weekly meeting";
+  document.querySelector("#meeting-type").value = item?.type || "class";
+  document.querySelector("#meeting-code").value = item?.type === "class" ? item.code : "";
+  document.querySelector("#meeting-name").value = item?.name || "";
+  document.querySelector("#meeting-teacher").value = item?.teacherId || teacherOptions[0].id;
+  document.querySelector("#meeting-contact").value = item?.type === "study" ? item.contact : "Student-led";
+  document.querySelector("#meeting-location").value = item?.location || "";
+  document.querySelector("#meeting-start").value = item?.start || "08:00";
+  document.querySelector("#meeting-end").value = item?.end || "09:00";
+  meetingForm.querySelectorAll('input[name="days"]').forEach((input) => {
+    input.checked = Boolean(item?.days.includes(input.value));
+  });
+  updateMeetingTypeFields();
+  if (item && weeklyPlacements.some((placement) => placement.itemId === item.id)) {
+    document.querySelector("#meeting-dialog-note").textContent = "These fields show the saved weekly pattern; generated placements may differ by day. Changing days or times replaces those placements. Details-only edits preserve them, and dated one-off moves are kept where they still match the series.";
+  } else {
+    document.querySelector("#meeting-dialog-note").textContent = "All selected days share this time window. Dated one-off moves remain where they still match the series.";
+  }
+  meetingDialog.showModal();
+  document.querySelector("#meeting-name").focus();
+}
+
+function createMeetingId() {
+  let id;
+  do {
+    meetingIdSequence += 1;
+    id = `manual-${Date.now()}-${meetingIdSequence}`;
+  } while (scheduleItems.some((item) => item.id === id));
+  return id;
+}
+
+function saveMeeting(event) {
+  event.preventDefault();
+  if (!meetingForm.reportValidity()) return;
+  const formData = new FormData(meetingForm);
+  const type = String(formData.get("type"));
+  const selectedDays = formData.getAll("days").map(String);
+  if (selectedDays.length === 0) {
+    meetingFormError.textContent = "Choose at least one weekday for this recurring series.";
+    meetingFormError.hidden = false;
+    return;
+  }
+
+  const teacherId = String(formData.get("teacherId") || "");
+  const selectedTeacher = teacherOptions.find((teacher) => teacher.id === teacherId);
+  const item = {
+    id: editingMeetingId || createMeetingId(),
+    code: type === "class" ? String(formData.get("code")).trim() : "STUDY GROUP",
+    name: String(formData.get("name")).trim(),
+    days: selectedDays,
+    start: String(formData.get("start")),
+    end: String(formData.get("end")),
+    location: String(formData.get("location")).trim(),
+    contact: type === "class" ? selectedTeacher?.name || "" : String(formData.get("contact")).trim(),
+    type,
+  };
+  if (type === "class") item.teacherId = teacherId;
+  if (!isValidScheduleItem(item)) {
+    meetingFormError.textContent = "Provide complete meeting details and a valid time window between 8:00 AM and 6:00 PM in 15-minute increments.";
+    meetingFormError.hidden = false;
+    return;
+  }
+
+  const previousItem = scheduleItems.find((entry) => entry.id === editingMeetingId);
+  const scheduleDefinitionChanged = !previousItem || previousItem.type !== item.type
+    || previousItem.start !== item.start || previousItem.end !== item.end
+    || previousItem.days.length !== item.days.length
+    || previousItem.days.some((day) => !item.days.includes(day));
+  const nextItems = previousItem
+    ? scheduleItems.map((entry) => entry.id === item.id ? item : entry)
+    : [...scheduleItems, item];
+  const nextPlacements = weeklyPlacements.filter((placement) => placement.itemId !== item.id || !scheduleDefinitionChanged);
+  if (!isValidScheduleItems(nextItems)) {
+    meetingFormError.textContent = "The weekly schedule could not be validated. Check for duplicate or incomplete entries.";
+    meetingFormError.hidden = false;
+    return;
+  }
+  const violation = getManualScheduleViolation(item.id, nextItems, nextPlacements);
+  if (violation) {
+    meetingFormError.textContent = violation;
+    meetingFormError.hidden = false;
+    return;
+  }
+  const nextOverrides = scheduleOverrides.filter((override) => isValidOverrideForItems(override, nextItems));
+  if (!persistScheduleState(nextOverrides, nextPlacements, "This weekly schedule could not be saved in your browser.", nextItems)) {
+    meetingFormError.textContent = "The weekly schedule could not be saved. Your current timetable is unchanged.";
+    meetingFormError.hidden = false;
+    return;
+  }
+  meetingDialog.close();
+  renderSummary();
+  renderTimetable();
+  showScheduleFeedback(`${item.name} ${previousItem ? "updated" : "added"} to the recurring weekly schedule.`, "success");
+}
+
+function openMeetingDeleteConfirmation(item) {
+  deletingMeetingId = item.id;
+  meetingDeleteName.textContent = item.name;
+  meetingDeleteDialog.showModal();
+}
+
+function deleteMeeting() {
+  const item = scheduleItems.find((entry) => entry.id === deletingMeetingId);
+  if (!item) {
+    meetingDeleteDialog.close();
+    return;
+  }
+  const nextItems = scheduleItems.filter((entry) => entry.id !== item.id);
+  const nextOverrides = scheduleOverrides.filter((override) => {
+    const separator = override.occurrenceId.lastIndexOf("@");
+    return override.occurrenceId.slice(0, separator) !== item.id;
+  });
+  const nextPlacements = weeklyPlacements.filter((placement) => placement.itemId !== item.id);
+  if (!persistScheduleState(nextOverrides, nextPlacements, "This weekly series could not be deleted from your browser.", nextItems)) return;
+  deletingMeetingId = null;
+  selectedOccurrenceId = null;
+  meetingDeleteDialog.close();
+  renderSummary();
+  renderTimetable();
+  showScheduleFeedback(`${item.name} and its weekly meetings were deleted.`, "success");
 }
 
 function renderTimetable() {
@@ -1011,11 +1315,30 @@ document.querySelector("#current-week").addEventListener("click", () => {
 
 document.querySelector("#generate-timetable").addEventListener("click", openGenerationPreview);
 document.querySelector("#apply-generated-timetable").addEventListener("click", applyGeneratedTimetable);
+document.querySelector("#add-weekly-meeting").addEventListener("click", () => openMeetingEditor());
+document.querySelector("#meeting-type").addEventListener("change", updateMeetingTypeFields);
+meetingForm.addEventListener("submit", saveMeeting);
+document.querySelector("#cancel-meeting-edit").addEventListener("click", () => meetingDialog.close());
+document.querySelector("#cancel-meeting-delete").addEventListener("click", () => meetingDeleteDialog.close());
+document.querySelector("#confirm-meeting-delete").addEventListener("click", deleteMeeting);
+meetingDialog.addEventListener("close", () => {
+  editingMeetingId = null;
+});
+meetingDeleteDialog.addEventListener("close", () => {
+  deletingMeetingId = null;
+});
 generationDialog.addEventListener("close", () => {
   pendingWeeklyPlacements = null;
   generationError.hidden = true;
 });
 
+const teacherSelect = document.querySelector("#meeting-teacher");
+teacherSelect.replaceChildren(...teacherOptions.map((teacher) => {
+  const option = document.createElement("option");
+  option.value = teacher.id;
+  option.textContent = teacher.name;
+  return option;
+}));
 loadScheduleOverrides();
 loadSubjectPeriodRestrictions();
 renderSummary();

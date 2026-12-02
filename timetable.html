@@ -145,6 +145,7 @@
                   <span><i class="legend-class"></i>Classes</span>
                   <span><i class="legend-study"></i>Study groups</span>
                 </div>
+                <button class="timetable-edit-button" id="add-weekly-meeting" type="button">Add weekly meeting</button>
                 <button class="timetable-generate-button" id="generate-timetable" type="button">Generate timetable</button>
               </div>
             </div>
@@ -168,7 +169,7 @@
               <span><i class="current-day-dot"></i>Today</span>
               <span>Times shown in your local timezone</span>
             </div>
-            <p class="timetable-hint" id="timetable-hint">Drag a block or use the arrow keys to move it by 15 minutes. Teacher rules: Monday–Friday, 8:00 AM–5:00 PM; up to 4 teaching hours per day and 16 per week; leave 15 minutes between classes. Teacher classes and office hours are unavailable. Subject time windows are configured in the subject catalog. Classroom conflicts use the current location label.</p>
+            <p class="timetable-hint" id="timetable-hint">Add, edit, or delete recurring class and study-group series with the manual schedule controls. Drag a block or use the arrow keys to move one dated meeting by 15 minutes. Teacher rules: Monday–Friday, 8:00 AM–5:00 PM; up to 4 teaching hours per day and 16 per week; leave 15 minutes between classes. Teacher classes and office hours are unavailable. Subject time windows are configured in the subject catalog. Classroom conflicts use the current location label.</p>
           </section>
 
           <dialog class="timetable-generation-dialog" id="timetable-generation-dialog" aria-labelledby="generation-dialog-title">
@@ -181,6 +182,83 @@
             <div class="generation-dialog-actions">
               <form method="dialog"><button class="generation-cancel-button" type="submit">Keep current timetable</button></form>
               <button class="timetable-generate-button" id="apply-generated-timetable" type="button">Apply timetable</button>
+            </div>
+          </dialog>
+
+          <dialog class="timetable-edit-dialog" id="meeting-dialog" aria-labelledby="meeting-dialog-title">
+            <form id="meeting-form">
+              <p class="eyebrow">MANUAL SCHEDULING</p>
+              <h2 id="meeting-dialog-title">Add weekly meeting</h2>
+              <p class="meeting-dialog-description">Create or update a recurring class or study group. Selected weekdays share one time window.</p>
+              <label class="meeting-form-field">
+                <span>Meeting type</span>
+                <select id="meeting-type" name="type">
+                  <option value="class">Class</option>
+                  <option value="study">Study group</option>
+                </select>
+              </label>
+              <div class="meeting-form-grid" id="class-meeting-fields">
+                <label class="meeting-form-field">
+                  <span>Course code</span>
+                  <input id="meeting-code" name="code" type="text" maxlength="30" required />
+                </label>
+                <label class="meeting-form-field">
+                  <span>Teacher</span>
+                  <select id="meeting-teacher" name="teacherId" required></select>
+                </label>
+              </div>
+              <div class="meeting-form-grid" id="study-meeting-fields" hidden>
+                <label class="meeting-form-field">
+                  <span>Hosted by</span>
+                  <input id="meeting-contact" name="contact" type="text" maxlength="100" />
+                </label>
+              </div>
+              <label class="meeting-form-field">
+                <span>Meeting name</span>
+                <input id="meeting-name" name="name" type="text" maxlength="100" required />
+              </label>
+              <label class="meeting-form-field">
+                <span>Location</span>
+                <input id="meeting-location" name="location" type="text" maxlength="100" required />
+              </label>
+              <fieldset class="meeting-days-field">
+                <legend>Weekly days</legend>
+                <div class="meeting-day-options">
+                  <label><input type="checkbox" name="days" value="mon" /><span>Mon</span></label>
+                  <label><input type="checkbox" name="days" value="tue" /><span>Tue</span></label>
+                  <label><input type="checkbox" name="days" value="wed" /><span>Wed</span></label>
+                  <label><input type="checkbox" name="days" value="thu" /><span>Thu</span></label>
+                  <label><input type="checkbox" name="days" value="fri" /><span>Fri</span></label>
+                  <label><input type="checkbox" name="days" value="sat" /><span>Sat</span></label>
+                  <label><input type="checkbox" name="days" value="sun" /><span>Sun</span></label>
+                </div>
+              </fieldset>
+              <div class="meeting-form-grid">
+                <label class="meeting-form-field">
+                  <span>Starts</span>
+                  <input id="meeting-start" name="start" type="time" min="08:00" max="18:00" step="900" required />
+                </label>
+                <label class="meeting-form-field">
+                  <span>Ends</span>
+                  <input id="meeting-end" name="end" type="time" min="08:00" max="18:00" step="900" required />
+                </label>
+              </div>
+              <p class="meeting-dialog-note" id="meeting-dialog-note"></p>
+              <p class="meeting-form-error" id="meeting-form-error" role="alert" hidden></p>
+              <div class="meeting-dialog-actions">
+                <button class="generation-cancel-button" id="cancel-meeting-edit" type="button">Cancel</button>
+                <button class="timetable-generate-button" type="submit">Save weekly schedule</button>
+              </div>
+            </form>
+          </dialog>
+
+          <dialog class="timetable-edit-dialog timetable-delete-dialog" id="meeting-delete-dialog" aria-labelledby="meeting-delete-title">
+            <p class="eyebrow">MANUAL SCHEDULING</p>
+            <h2 id="meeting-delete-title">Delete recurring series?</h2>
+            <p class="meeting-dialog-description">This removes the weekly schedule and any dated changes for <strong id="meeting-delete-name"></strong>.</p>
+            <div class="meeting-dialog-actions">
+              <button class="generation-cancel-button" id="cancel-meeting-delete" type="button">Keep series</button>
+              <button class="meeting-delete-button" id="confirm-meeting-delete" type="button">Delete series</button>
             </div>
           </dialog>
 

@@ -114,13 +114,34 @@
   transition: background .16s ease, transform .16s ease;
 }
 
+.timetable-edit-button {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid #e3def5;
+  border-radius: 8px;
+  background: #f8f6ff;
+  color: #6552b3;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .16s ease, border-color .16s ease;
+}
+
+.timetable-edit-button:hover {
+  border-color: #cfc5ef;
+  background: #f1edff;
+}
+
 .timetable-generate-button:hover {
   background: #5f4ab5;
   transform: translateY(-1px);
 }
 
 .timetable-generate-button:focus-visible,
-.generation-cancel-button:focus-visible {
+.generation-cancel-button:focus-visible,
+.timetable-edit-button:focus-visible,
+.meeting-delete-button:focus-visible {
   outline: 2px solid #8068dc;
   outline-offset: 2px;
 }
@@ -222,6 +243,190 @@
   font-size: 9px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.timetable-edit-dialog {
+  width: min(540px, calc(100vw - 32px));
+  max-height: min(90vh, 760px);
+  overflow: auto;
+  padding: 25px;
+  border: 1px solid #eceaf4;
+  border-radius: 14px;
+  background: #fff;
+  color: #46465b;
+  box-shadow: 0 22px 70px rgb(34 29 71 / 22%);
+}
+
+#meeting-form {
+  display: grid;
+  gap: 10px;
+}
+
+.timetable-edit-dialog::backdrop {
+  background: rgb(36 33 58 / 42%);
+}
+
+.timetable-edit-dialog .eyebrow {
+  margin: 0 0 7px;
+  color: #8068dc;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .8px;
+}
+
+.timetable-edit-dialog h2 {
+  margin: 0;
+  color: #36374d;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.meeting-dialog-description,
+.meeting-dialog-note {
+  margin: 9px 0 15px;
+  color: #7f8092;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.meeting-form-field {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  color: #656579;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.meeting-form-field input,
+.meeting-form-field select {
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid #e8e7f0;
+  border-radius: 7px;
+  background: #fff;
+  color: #45465b;
+  font: inherit;
+  font-size: 10px;
+}
+
+.meeting-form-field input:focus-visible,
+.meeting-form-field select:focus-visible,
+.meeting-day-options input:focus-visible + span {
+  outline: 2px solid #9a87e4;
+  outline-offset: 2px;
+}
+
+.meeting-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.meeting-form-grid[hidden] {
+  display: none;
+}
+
+.meeting-days-field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.meeting-days-field legend {
+  margin-bottom: 7px;
+  color: #656579;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.meeting-day-options {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.meeting-day-options label {
+  position: relative;
+  cursor: pointer;
+}
+
+.meeting-day-options input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.meeting-day-options span {
+  display: grid;
+  min-height: 32px;
+  place-items: center;
+  border: 1px solid #e8e7f0;
+  border-radius: 7px;
+  color: #77788a;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.meeting-day-options input:checked + span {
+  border-color: #cfc5ef;
+  background: #f4f1ff;
+  color: #6552b3;
+}
+
+.meeting-dialog-note {
+  margin: 0;
+  font-size: 9px;
+}
+
+.meeting-form-error {
+  margin: 0;
+  color: #b7615b;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.meeting-form-error[hidden] {
+  display: none;
+}
+
+.meeting-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 4px;
+}
+
+.meeting-delete-dialog {
+  width: min(430px, calc(100vw - 32px));
+}
+
+.meeting-delete-dialog .meeting-dialog-description {
+  margin: 10px 0 18px;
+}
+
+.meeting-delete-dialog .meeting-dialog-description strong {
+  color: #56566b;
+}
+
+.meeting-delete-button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #bc615b;
+  color: #fff;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.meeting-delete-button:hover {
+  background: #a94f49;
 }
 
 .timetable-feedback {
@@ -638,6 +843,39 @@
   font-size: 9px;
 }
 
+.event-detail-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.event-detail-actions button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid #e3def5;
+  border-radius: 7px;
+  background: #fff;
+  color: #6552b3;
+  font: inherit;
+  font-size: 8px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.event-detail-actions button:hover {
+  background: #f8f6ff;
+}
+
+.event-detail-actions .event-delete-button {
+  border-color: #f0d9d7;
+  color: #ad5c56;
+}
+
+.event-detail-actions .event-delete-button:hover {
+  background: #fff6f5;
+}
+
 @media (max-width: 1180px) {
   .timetable-panel {
     padding: 15px;
@@ -701,11 +939,21 @@
 
   .timetable-panel-actions {
     width: 100%;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    justify-content: flex-end;
   }
 
   .timetable-legend {
+    margin-right: auto;
     gap: 9px;
+  }
+
+  .timetable-edit-dialog {
+    padding: 19px;
+  }
+
+  .meeting-day-options {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .timetable-grid-footer {
