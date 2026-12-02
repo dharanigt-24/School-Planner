@@ -27,12 +27,16 @@ const dayEnd = 18 * 60;
 const grid = document.querySelector("#timetable-grid");
 const details = document.querySelector("#event-details");
 const weekRange = document.querySelector("#week-range");
+const feedback = document.querySelector("#timetable-feedback");
 const today = new Date();
 const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 const currentMonday = new Date(todayStart);
 currentMonday.setDate(todayStart.getDate() - ((todayStart.getDay() + 6) % 7));
+const storageKey = "campus-weekly-timetable-v1";
 let weekStart = new Date(currentMonday);
-let selectedOccurrenceId = "psy-101-mon";
+let selectedOccurrenceId = null;
+let scheduleOverrides = [];
+let pointerDrag = null;
 
 function toMinutes(value) {
   const [hours, minutes] = value.split(":").map(Number);
@@ -49,6 +53,162 @@ function addDays(date, count) {
   const result = new Date(date);
   result.setDate(result.getDate() + count);
   return result;
+}
+
+function formatDateKey(date) {
+  return [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+
+function formatClock(totalMinutes) {
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+function getOccurrenceId(item, date) {
+  return `${item.id}@${formatDateKey(date)}`;
+}
+
+function isValidOverride(override) {
+  if (!override || typeof override.occurrenceId !== "string" || typeof override.day !== "string"
+    || !days.some((day) => day.key === override.day) || typeof override.start !== "string") return false;
+  const separator = override.occurrenceId.lastIndexOf("@");
+  if (separator <= 0) return false;
+  const itemId = override.occurrenceId.slice(0, separator);
+  const dateKey = override.occurrenceId.slice(separator + 1);
+  const item = scheduleItems.find((entry) => entry.id === itemId);
+  if (!item || !/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !/^\d{2}:\d{2}$/.test(override.start)) return false;
+  const [year, month, dayOfMonth] = dateKey.split("-").map(Number);
+  const sourceDate = new Date(year, month - 1, dayOfMonth);
+  if (formatDateKey(sourceDate) !== dateKey) return false;
+  const originalDay = days[(sourceDate.getDay() + 6) % 7];
+  if (!item.days.includes(originalDay.key)) return false;
+  const start = toMinutes(override.start);
+  const duration = toMinutes(item.end) - toMinutes(item.start);
+  return start >= dayStart && start + duration <= dayEnd;
+}
+
+function showScheduleFeedback(message, type) {
+  feedback.textContent = message;
+  feedback.className = `timetable-feedback feedback-${type}`;
+  feedback.hidden = false;
+}
+
+function loadScheduleOverrides() {
+  let serialized;
+  try {
+    serialized = window.localStorage.getItem(storageKey);
+  } catch (error) {
+    console.error("Could not read timetable changes.", error);
+    showScheduleFeedback("Your browser blocked timetable storage. Changes may not persist.", "error");
+    return;
+  }
+  if (!serialized) return;
+
+  let saved;
+  try {
+    saved = JSON.parse(serialized);
+  } catch (error) {
+    console.error("Saved timetable changes are not valid JSON.", error);
+    showScheduleFeedback("Saved timetable changes could not be loaded. The sample schedule is shown instead.", "error");
+    return;
+  }
+  const valid = saved && saved.version === 1 && Array.isArray(saved.overrides)
+    && saved.overrides.every(isValidOverride)
+    && new Set(saved.overrides.map((override) => override.occurrenceId)).size === saved.overrides.length;
+  if (!valid) {
+    console.error("Saved timetable changes did not match the expected format.");
+    showScheduleFeedback("Saved timetable changes have an unsupported format. The sample schedule is shown instead.", "error");
+    return;
+  }
+  scheduleOverrides = saved.overrides;
+}
+
+function getWeekOccurrences() {
+  return scheduleItems.flatMap((item) => item.days.map((sourceDayKey) => {
+    const sourceDayIndex = days.findIndex((day) => day.key === sourceDayKey);
+    const sourceDate = addDays(weekStart, sourceDayIndex);
+    const occurrenceId = getOccurrenceId(item, sourceDate);
+    const override = scheduleOverrides.find((entry) => entry.occurrenceId === occurrenceId);
+    const dayKey = override?.day || sourceDayKey;
+    const dayIndex = days.findIndex((day) => day.key === dayKey);
+    const start = override?.start || item.start;
+    const duration = toMinutes(item.end) - toMinutes(item.start);
+    return {
+      id: occurrenceId,
+      item,
+      sourceDayKey,
+      dayKey,
+      date: addDays(weekStart, dayIndex),
+      start,
+      end: formatClock(toMinutes(start) + duration),
+    };
+  }));
+}
+
+function moveOccurrence(occurrenceId, targetDayKey, requestedStart) {
+  const occurrences = getWeekOccurrences();
+  const occurrence = occurrences.find((entry) => entry.id === occurrenceId);
+  if (!occurrence || !days.some((day) => day.key === targetDayKey)) return false;
+  const duration = toMinutes(occurrence.end) - toMinutes(occurrence.start);
+  const start = Math.max(dayStart, Math.min(dayEnd - duration, Math.round(requestedStart / 15) * 15));
+  const end = start + duration;
+  const conflict = occurrences.find((entry) => entry.id !== occurrenceId && entry.dayKey === targetDayKey
+    && start < toMinutes(entry.end) && end > toMinutes(entry.start));
+  if (conflict) {
+    showScheduleFeedback(`That time overlaps with ${conflict.item.name} (${formatTime(conflict.start)}–${formatTime(conflict.end)}).`, "error");
+    return false;
+  }
+  if (targetDayKey === occurrence.dayKey && start === toMinutes(occurrence.start)) return true;
+
+  const nextOverrides = scheduleOverrides.filter((entry) => entry.occurrenceId !== occurrenceId);
+  if (targetDayKey !== occurrence.sourceDayKey || start !== toMinutes(occurrence.item.start)) {
+    nextOverrides.push({ occurrenceId, day: targetDayKey, start: formatClock(start) });
+  }
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify({ version: 1, overrides: nextOverrides }));
+  } catch (error) {
+    console.error("Could not save timetable changes.", error);
+    showScheduleFeedback("This timetable change could not be saved in your browser.", "error");
+    return false;
+  }
+  scheduleOverrides = nextOverrides;
+  selectedOccurrenceId = occurrenceId;
+  renderTimetable();
+  showScheduleFeedback(`${occurrence.item.name} moved to ${days.find((day) => day.key === targetDayKey).label} at ${formatTime(formatClock(start))}.`, "success");
+  grid.querySelector(`[data-occurrence="${occurrenceId}"]`)?.focus();
+  return true;
+}
+
+function getDayColumnAtPoint(x, y) {
+  return [...grid.querySelectorAll(".timetable-day-column")].find((column) => {
+    const bounds = column.getBoundingClientRect();
+    return x >= bounds.left && x < bounds.right && y >= bounds.top && y <= bounds.bottom;
+  });
+}
+
+function finishPointerDrag(event) {
+  if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
+  const drag = pointerDrag;
+  pointerDrag = null;
+  grid.querySelectorAll(".timetable-day-column").forEach((column) => column.classList.remove("drop-target"));
+  grid.querySelectorAll(".timetable-event").forEach((button) => button.classList.remove("dragging"));
+  if (!drag.moved) return;
+
+  const column = getDayColumnAtPoint(event.clientX, event.clientY);
+  if (!column) {
+    showScheduleFeedback("Drop an event inside a day column to reschedule it.", "error");
+    return;
+  }
+  const targetDayKey = column.dataset.day;
+  if (!days.some((day) => day.key === targetDayKey)) return;
+  const bounds = column.getBoundingClientRect();
+  const requestedStart = dayStart + event.clientY - bounds.top - drag.offsetY;
+  moveOccurrence(drag.occurrenceId, targetDayKey, requestedStart);
 }
 
 function formatWeekRange(start, end) {
@@ -91,16 +251,18 @@ function createDayHeader(day, date, index) {
   return heading;
 }
 
-function createEventButton(item, day, date) {
-  const occurrenceId = `${item.id}-${day.key}`;
+function createEventButton(occurrence) {
+  const { item, id: occurrenceId, dayKey, start, end, date } = occurrence;
+  const day = days.find((entry) => entry.key === dayKey);
   const button = document.createElement("button");
   button.type = "button";
   button.className = `timetable-event event-${item.type}`;
   button.setAttribute("aria-pressed", String(occurrenceId === selectedOccurrenceId));
-  button.setAttribute("aria-label", `${item.name}, ${day.label} ${new Intl.DateTimeFormat("en", { month: "long", day: "numeric" }).format(date)}, ${formatTime(item.start)} to ${formatTime(item.end)}, ${item.location}`);
+  button.setAttribute("aria-label", `${item.name}, ${day.label} ${new Intl.DateTimeFormat("en", { month: "long", day: "numeric" }).format(date)}, ${formatTime(start)} to ${formatTime(end)}, ${item.location}. Use arrow keys to reschedule.`);
+  button.setAttribute("aria-keyshortcuts", "ArrowUp ArrowDown ArrowLeft ArrowRight");
   button.dataset.occurrence = occurrenceId;
-  button.style.top = `${toMinutes(item.start) - dayStart}px`;
-  button.style.height = `${toMinutes(item.end) - toMinutes(item.start)}px`;
+  button.style.top = `${toMinutes(start) - dayStart}px`;
+  button.style.height = `${toMinutes(end) - toMinutes(start)}px`;
 
   const code = document.createElement("span");
   code.className = "timetable-event-code";
@@ -110,7 +272,7 @@ function createEventButton(item, day, date) {
   name.textContent = item.name;
   const time = document.createElement("span");
   time.className = "timetable-event-time";
-  time.textContent = `${formatTime(item.start)} – ${formatTime(item.end)}`;
+  time.textContent = `${formatTime(start)} – ${formatTime(end)}`;
   button.append(code, name, time);
   button.addEventListener("click", () => {
     selectedOccurrenceId = occurrenceId;
@@ -119,15 +281,25 @@ function createEventButton(item, day, date) {
     });
     renderEventDetails();
   });
+  button.addEventListener("keydown", (event) => {
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    const dayIndex = days.findIndex((entry) => entry.key === dayKey);
+    const targetDayIndex = dayIndex + (event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0);
+    if (targetDayIndex < 0 || targetDayIndex >= days.length) {
+      showScheduleFeedback("An event must stay within the displayed week.", "error");
+      return;
+    }
+    const targetStart = toMinutes(start) + (event.key === "ArrowUp" ? -15 : event.key === "ArrowDown" ? 15 : 0);
+    moveOccurrence(occurrenceId, days[targetDayIndex].key, targetStart);
+  });
   return button;
 }
 
 function renderEventDetails() {
   details.replaceChildren();
-  const occurrenceId = selectedOccurrenceId;
-  const day = days.find((entry) => occurrenceId.endsWith(`-${entry.key}`));
-  const item = scheduleItems.find((entry) => occurrenceId.startsWith(`${entry.id}-`) && entry.days.includes(day?.key));
-  if (!day || !item) {
+  const occurrence = getWeekOccurrences().find((entry) => entry.id === selectedOccurrenceId);
+  if (!occurrence) {
     const empty = document.createElement("p");
     empty.className = "timetable-detail-empty";
     empty.textContent = "Select a class or study group to see its details.";
@@ -135,7 +307,8 @@ function renderEventDetails() {
     return;
   }
 
-  const date = addDays(weekStart, days.indexOf(day));
+  const { item, date, start, end } = occurrence;
+  const day = days.find((entry) => entry.key === occurrence.dayKey);
   const heading = document.createElement("div");
   heading.className = "event-detail-heading";
   const mark = document.createElement("span");
@@ -159,7 +332,7 @@ function renderEventDetails() {
   const dateLabel = document.createElement("span");
   dateLabel.textContent = "When";
   const dateValue = document.createElement("strong");
-  dateValue.textContent = `${day.label}, ${new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(date)} · ${formatTime(item.start)} – ${formatTime(item.end)}`;
+  dateValue.textContent = `${day.label}, ${new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(date)} · ${formatTime(start)} – ${formatTime(end)}`;
   dateItem.append(dateLabel, dateValue);
 
   const locationItem = document.createElement("div");
@@ -182,6 +355,10 @@ function renderEventDetails() {
 
 function renderTimetable() {
   grid.replaceChildren();
+  const occurrences = getWeekOccurrences();
+  if (!occurrences.some((occurrence) => occurrence.id === selectedOccurrenceId)) {
+    selectedOccurrenceId = occurrences[0]?.id || null;
+  }
   const endOfWeek = addDays(weekStart, 6);
   weekRange.textContent = formatWeekRange(weekStart, endOfWeek);
   grid.setAttribute("aria-label", `Weekly timetable, ${formatWeekRange(weekStart, endOfWeek)}`);
@@ -200,22 +377,57 @@ function renderTimetable() {
     const column = document.createElement("div");
     column.className = `timetable-day-column${index > 4 ? " weekend" : ""}`;
     column.style.gridColumn = String(index + 2);
+    column.dataset.day = day.key;
     column.setAttribute("role", "group");
     column.setAttribute("aria-label", `${day.label}, ${new Intl.DateTimeFormat("en", { month: "long", day: "numeric" }).format(date)}`);
-    const dayItems = scheduleItems.filter((item) => item.days.includes(day.key));
-    if (dayItems.length === 0) {
+    const dayOccurrences = occurrences.filter((occurrence) => occurrence.dayKey === day.key);
+    if (dayOccurrences.length === 0) {
       const emptyLabel = document.createElement("span");
       emptyLabel.className = "empty-day-label";
       emptyLabel.textContent = "No events";
       column.append(emptyLabel);
     }
-    dayItems.forEach((item) => {
-      column.append(createEventButton(item, day, date));
+    dayOccurrences.forEach((occurrence) => {
+      column.append(createEventButton(occurrence));
     });
     grid.append(column);
   });
   renderEventDetails();
 }
+
+grid.addEventListener("pointerdown", (event) => {
+  const button = event.target.closest(".timetable-event");
+  if (!button || event.button !== 0 || pointerDrag) return;
+  const bounds = button.getBoundingClientRect();
+  pointerDrag = {
+    occurrenceId: button.dataset.occurrence,
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    offsetY: Math.min(bounds.height, Math.max(0, event.clientY - bounds.top)),
+    button,
+    moved: false,
+  };
+});
+
+document.addEventListener("pointermove", (event) => {
+  if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
+  if (!pointerDrag.moved && Math.hypot(event.clientX - pointerDrag.startX, event.clientY - pointerDrag.startY) < 6) return;
+  pointerDrag.moved = true;
+  pointerDrag.button.classList.add("dragging");
+  const targetColumn = getDayColumnAtPoint(event.clientX, event.clientY);
+  grid.querySelectorAll(".timetable-day-column").forEach((column) => {
+    column.classList.toggle("drop-target", column === targetColumn);
+  });
+});
+
+document.addEventListener("pointerup", finishPointerDrag);
+document.addEventListener("pointercancel", () => {
+  if (!pointerDrag) return;
+  pointerDrag = null;
+  grid.querySelectorAll(".timetable-day-column").forEach((column) => column.classList.remove("drop-target"));
+  grid.querySelectorAll(".timetable-event").forEach((button) => button.classList.remove("dragging"));
+});
 
 function renderSummary() {
   const classes = scheduleItems.filter((item) => item.type === "class");
@@ -243,5 +455,6 @@ document.querySelector("#current-week").addEventListener("click", () => {
   renderTimetable();
 });
 
+loadScheduleOverrides();
 renderSummary();
 renderTimetable();

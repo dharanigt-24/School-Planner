@@ -145,13 +145,15 @@
                 <span><i class="legend-study"></i>Study groups</span>
               </div>
             </div>
+            <p class="timetable-feedback" id="timetable-feedback" role="status" aria-live="polite" hidden></p>
             <div class="timetable-scroll" tabindex="0" aria-label="Weekly timetable grid. Scroll horizontally to view all days.">
-              <div class="timetable-grid" id="timetable-grid" role="group" aria-label="Weekly timetable"></div>
+              <div class="timetable-grid" id="timetable-grid" role="group" aria-label="Weekly timetable" aria-describedby="timetable-hint"></div>
             </div>
             <div class="timetable-grid-footer">
               <span><i class="current-day-dot"></i>Today</span>
               <span>Times shown in your local timezone</span>
             </div>
+            <p class="timetable-hint" id="timetable-hint">Drag a block to reschedule it, or focus it and use the arrow keys to move by 15 minutes.</p>
           </section>
 
           <section class="panel timetable-details" id="event-details" aria-label="Selected schedule item"></section>
