@@ -11,6 +11,45 @@
   color: #8068dc;
 }
 
+.timetable-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.timetable-view-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #e8e7f0;
+  border-radius: 9px;
+  background: #f8f7fb;
+}
+
+.timetable-view-button {
+  min-width: 46px;
+  min-height: 29px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #828397;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.timetable-view-button:hover {
+  color: #6552b3;
+}
+
+.timetable-view-button.active {
+  background: #fff;
+  color: #6552b3;
+  box-shadow: 0 1px 4px rgb(52 45 93 / 12%);
+}
+
 .week-navigation {
   display: flex;
   align-items: center;
@@ -141,7 +180,8 @@
 .timetable-generate-button:focus-visible,
 .generation-cancel-button:focus-visible,
 .timetable-edit-button:focus-visible,
-.meeting-delete-button:focus-visible {
+.meeting-delete-button:focus-visible,
+.timetable-view-button:focus-visible {
   outline: 2px solid #8068dc;
   outline-offset: 2px;
 }
@@ -521,6 +561,11 @@
   grid-template-columns: 58px repeat(7, minmax(0, 1fr));
   grid-template-rows: 52px 600px;
   background: white;
+}
+
+.timetable-grid.daily-view {
+  min-width: 0;
+  grid-template-columns: 58px minmax(0, 1fr);
 }
 
 .timetable-corner,
@@ -912,8 +957,13 @@
     width: 100%;
   }
 
+  .timetable-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
   .week-navigation {
-    margin-left: auto;
+    margin-left: 0;
   }
 
   .timetable-stats {

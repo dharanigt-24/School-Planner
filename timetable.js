@@ -38,6 +38,10 @@ const teacherRules = window.CAMPUS_TEACHER_RULES;
 const grid = document.querySelector("#timetable-grid");
 const details = document.querySelector("#event-details");
 const weekRange = document.querySelector("#week-range");
+const previousPeriodButton = document.querySelector("#previous-week");
+const nextPeriodButton = document.querySelector("#next-week");
+const dailyViewButton = document.querySelector("#daily-view");
+const weeklyViewButton = document.querySelector("#weekly-view");
 const feedback = document.querySelector("#timetable-feedback");
 const teacherConflictsRegion = document.querySelector("#teacher-conflicts");
 const teacherConflictTitle = document.querySelector("#teacher-conflicts-title");
@@ -63,6 +67,8 @@ const currentMonday = new Date(todayStart);
 currentMonday.setDate(todayStart.getDate() - ((todayStart.getDay() + 6) % 7));
 const storageKey = "campus-weekly-timetable-v1";
 let weekStart = new Date(currentMonday);
+let selectedDate = new Date(todayStart);
+let timetableView = "week";
 let selectedOccurrenceId = null;
 let scheduleItems = initialScheduleItems.map((item) => ({ ...item, days: [...item.days] }));
 let scheduleOverrides = [];
@@ -89,6 +95,12 @@ function formatTime(value) {
 function addDays(date, count) {
   const result = new Date(date);
   result.setDate(result.getDate() + count);
+  return result;
+}
+
+function getMonday(date) {
+  const result = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  result.setDate(result.getDate() - ((result.getDay() + 6) % 7));
   return result;
 }
 
@@ -557,6 +569,12 @@ function getWeekOccurrences() {
   });
 }
 
+function getVisibleOccurrences(occurrences = getWeekOccurrences()) {
+  if (timetableView !== "day") return occurrences;
+  const selectedDateKey = formatDateKey(selectedDate);
+  return occurrences.filter((occurrence) => formatDateKey(occurrence.date) === selectedDateKey);
+}
+
 function getManualScheduleViolation(itemId, nextItems, nextPlacements) {
   const previousOccurrences = getRecurringOccurrences();
   const nextOccurrences = getRecurringOccurrences(nextItems, nextPlacements);
@@ -911,6 +929,34 @@ function formatWeekRange(start, end) {
   return `${startLabel} – ${endLabel}`;
 }
 
+function updateTimetableViewControls() {
+  const isDaily = timetableView === "day";
+  const pageEyebrow = document.querySelector(".timetable-welcome .eyebrow");
+  const pageTitle = document.querySelector(".timetable-welcome h1");
+  const timetableTitle = document.querySelector("#timetable-title");
+  const gridScroller = document.querySelector("#timetable-scroll");
+  dailyViewButton.classList.toggle("active", isDaily);
+  dailyViewButton.setAttribute("aria-pressed", String(isDaily));
+  weeklyViewButton.classList.toggle("active", !isDaily);
+  weeklyViewButton.setAttribute("aria-pressed", String(!isDaily));
+  pageEyebrow.textContent = isDaily ? "YOUR DAY AT A GLANCE" : "YOUR WEEK, AT A GLANCE";
+  pageTitle.textContent = `${isDaily ? "Daily" : "Weekly"} timetable`;
+  timetableTitle.textContent = `Your ${isDaily ? "daily" : "weekly"} schedule`;
+  previousPeriodButton.setAttribute("aria-label", `Previous ${isDaily ? "day" : "week"}`);
+  nextPeriodButton.setAttribute("aria-label", `Next ${isDaily ? "day" : "week"}`);
+  gridScroller.setAttribute("aria-label", isDaily
+    ? "Daily timetable grid."
+    : "Weekly timetable grid. Scroll horizontally to view all days.");
+  document.querySelector("#timetable-stats").setAttribute("aria-label", `${isDaily ? "Daily" : "Weekly"} schedule overview`);
+}
+
+function setTimetableView(view) {
+  if (view === timetableView) return;
+  if (view === "week") weekStart = getMonday(selectedDate);
+  timetableView = view;
+  renderTimetable();
+}
+
 function createTimeAxis() {
   const axis = document.createElement("div");
   axis.className = "timetable-time-axis";
@@ -925,10 +971,10 @@ function createTimeAxis() {
   return axis;
 }
 
-function createDayHeader(day, date, index) {
+function createDayHeader(day, date, index, column = index + 2) {
   const heading = document.createElement("div");
   heading.className = "timetable-day-heading";
-  heading.style.gridColumn = String(index + 2);
+  heading.style.gridColumn = String(column);
   heading.setAttribute("role", "group");
   heading.setAttribute("aria-label", `${day.label}, ${new Intl.DateTimeFormat("en", { month: "long", day: "numeric" }).format(date)}`);
   if (index > 4) heading.classList.add("weekend");
@@ -992,14 +1038,19 @@ function createEventButton(occurrence, conflicts = []) {
       return;
     }
     const targetStart = toMinutes(start) + (event.key === "ArrowUp" ? -15 : event.key === "ArrowDown" ? 15 : 0);
-    moveOccurrence(occurrenceId, days[targetDayIndex].key, targetStart);
+    const moved = moveOccurrence(occurrenceId, days[targetDayIndex].key, targetStart);
+    if (moved && timetableView === "day" && targetDayIndex !== dayIndex) {
+      selectedDate = addDays(weekStart, targetDayIndex);
+      renderTimetable();
+      grid.querySelector(`[data-occurrence="${occurrenceId}"]`)?.focus();
+    }
   });
   return button;
 }
 
 function renderEventDetails() {
   details.replaceChildren();
-  const occurrence = getWeekOccurrences().find((entry) => entry.id === selectedOccurrenceId);
+  const occurrence = getVisibleOccurrences().find((entry) => entry.id === selectedOccurrenceId);
   if (!occurrence) {
     const empty = document.createElement("p");
     empty.className = "timetable-detail-empty";
@@ -1229,7 +1280,6 @@ function saveMeeting(event) {
     return;
   }
   meetingDialog.close();
-  renderSummary();
   renderTimetable();
   showScheduleFeedback(`${item.name} ${previousItem ? "updated" : "added"} to the recurring weekly schedule.`, "success");
 }
@@ -1256,45 +1306,67 @@ function deleteMeeting() {
   deletingMeetingId = null;
   selectedOccurrenceId = null;
   meetingDeleteDialog.close();
-  renderSummary();
   renderTimetable();
   showScheduleFeedback(`${item.name} and its weekly meetings were deleted.`, "success");
 }
 
 function renderTimetable() {
   grid.replaceChildren();
+  updateTimetableViewControls();
   const occurrences = getWeekOccurrences();
   const teacherConflicts = findTeacherConflicts(occurrences);
   const classroomConflicts = findClassroomConflicts(occurrences);
   const subjectPeriodConflicts = findSubjectPeriodConflicts(occurrences);
-  renderTeacherConflicts(teacherConflicts);
-  renderClassroomConflicts(classroomConflicts);
-  renderSubjectPeriodConflicts(subjectPeriodConflicts);
-  if (!occurrences.some((occurrence) => occurrence.id === selectedOccurrenceId)) {
-    selectedOccurrenceId = occurrences[0]?.id || null;
+  const visibleOccurrences = getVisibleOccurrences(occurrences);
+  const selectedDayKey = days[(selectedDate.getDay() + 6) % 7].key;
+  const visibleTeacherConflicts = timetableView === "day"
+    ? teacherConflicts.filter((conflict) => conflict.dayKey === selectedDayKey)
+    : teacherConflicts;
+  const visibleClassroomConflicts = timetableView === "day"
+    ? classroomConflicts.filter((conflict) => conflict.dayKey === selectedDayKey)
+    : classroomConflicts;
+  const visibleSubjectPeriodConflicts = timetableView === "day"
+    ? subjectPeriodConflicts.filter((conflict) => conflict.dayKey === selectedDayKey)
+    : subjectPeriodConflicts;
+  renderTeacherConflicts(visibleTeacherConflicts);
+  renderClassroomConflicts(visibleClassroomConflicts);
+  renderSubjectPeriodConflicts(visibleSubjectPeriodConflicts);
+  if (!visibleOccurrences.some((occurrence) => occurrence.id === selectedOccurrenceId)) {
+    selectedOccurrenceId = visibleOccurrences[0]?.id || null;
   }
-  const endOfWeek = addDays(weekStart, 6);
-  weekRange.textContent = formatWeekRange(weekStart, endOfWeek);
-  grid.setAttribute("aria-label", `Weekly timetable, ${formatWeekRange(weekStart, endOfWeek)}`);
+  const isDaily = timetableView === "day";
+  const selectedDay = days.find((day) => day.key === selectedDayKey);
+  weekRange.textContent = isDaily
+    ? new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(selectedDate)
+    : formatWeekRange(weekStart, addDays(weekStart, 6));
+  grid.classList.toggle("daily-view", isDaily);
+  grid.setAttribute("aria-label", isDaily
+    ? `Daily timetable for ${weekRange.textContent}`
+    : `Weekly timetable, ${weekRange.textContent}`);
 
   const corner = document.createElement("div");
   corner.className = "timetable-corner";
   corner.textContent = "Time";
+  const visibleDays = isDaily ? [selectedDay] : days;
   grid.append(corner);
-  days.forEach((day, index) => {
-    grid.append(createDayHeader(day, addDays(weekStart, index), index));
+  visibleDays.forEach((day) => {
+    const dayIndex = days.findIndex((entry) => entry.key === day.key);
+    const date = isDaily ? selectedDate : addDays(weekStart, dayIndex);
+    grid.append(createDayHeader(day, date, dayIndex, isDaily ? 2 : dayIndex + 2));
   });
   grid.append(createTimeAxis());
-
-  days.forEach((day, index) => {
-    const date = addDays(weekStart, index);
+  visibleDays.forEach((day) => {
+    const dayIndex = days.findIndex((entry) => entry.key === day.key);
+    const date = isDaily ? selectedDate : addDays(weekStart, dayIndex);
     const column = document.createElement("div");
-    column.className = `timetable-day-column${index > 4 ? " weekend" : ""}`;
-    column.style.gridColumn = String(index + 2);
+    column.className = `timetable-day-column${dayIndex > 4 ? " weekend" : ""}`;
+    column.style.gridColumn = String(isDaily ? 2 : dayIndex + 2);
     column.dataset.day = day.key;
     column.setAttribute("role", "group");
     column.setAttribute("aria-label", `${day.label}, ${new Intl.DateTimeFormat("en", { month: "long", day: "numeric" }).format(date)}`);
-    const dayOccurrences = occurrences.filter((occurrence) => occurrence.dayKey === day.key);
+    const dateKey = formatDateKey(date);
+    const dayOccurrences = visibleOccurrences.filter((occurrence) => occurrence.dayKey === day.key
+      && formatDateKey(occurrence.date) === dateKey);
     if (dayOccurrences.length === 0) {
       const emptyLabel = document.createElement("span");
       emptyLabel.className = "empty-day-label";
@@ -1310,6 +1382,7 @@ function renderTimetable() {
     grid.append(column);
   });
   renderEventDetails();
+  renderSummary();
 }
 
 grid.addEventListener("pointerdown", (event) => {
@@ -1347,31 +1420,61 @@ document.addEventListener("pointercancel", () => {
 });
 
 function renderSummary() {
-  const classes = scheduleItems.filter((item) => item.type === "class");
-  const studyGroups = scheduleItems.filter((item) => item.type === "study");
-  const courseCount = new Set(classes.map((item) => item.code)).size;
-  const classMinutes = classes.reduce((total, item) => total + (toMinutes(item.end) - toMinutes(item.start)) * item.days.length, 0);
+  const occurrences = getVisibleOccurrences();
+  const classes = occurrences.filter((occurrence) => occurrence.item.type === "class");
+  const studyGroups = occurrences.filter((occurrence) => occurrence.item.type === "study");
+  const courseCount = new Set(classes.map((occurrence) => occurrence.item.code)).size;
+  const classMinutes = classes.reduce((total, occurrence) => total + toMinutes(occurrence.end) - toMinutes(occurrence.start), 0);
+  const isDaily = timetableView === "day";
+  const isToday = formatDateKey(selectedDate) === formatDateKey(todayStart);
+  const isCurrentWeek = formatDateKey(weekStart) === formatDateKey(currentMonday);
+  const periodScope = isDaily
+    ? (isToday ? "TODAY" : "SELECTED DAY")
+    : (isCurrentWeek ? "THIS WEEK" : "SELECTED WEEK");
   document.querySelector("#course-count").textContent = String(courseCount);
-  document.querySelector("#class-hours").textContent = String(Math.round(classMinutes / 60));
-  document.querySelector("#study-meeting-count").textContent = String(studyGroups.reduce((total, item) => total + item.days.length, 0));
-  document.querySelector("#meeting-count").textContent = String(scheduleItems.reduce((total, item) => total + item.days.length, 0));
+  document.querySelector("#course-scope").textContent = periodScope;
+  document.querySelector("#class-hours").textContent = String(Math.round(classMinutes / 6) / 10);
+  document.querySelector("#class-hours-label").textContent = isDaily
+    ? `In class ${isToday ? "today" : "this day"}`
+    : `In class ${isCurrentWeek ? "this week" : "during selected week"}`;
+  document.querySelector("#study-meeting-count").textContent = String(studyGroups.length);
+  document.querySelector("#meeting-scope").textContent = isDaily ? (isToday ? "TODAY" : "THIS DAY") : periodScope;
+  document.querySelector("#meeting-count").textContent = String(occurrences.length);
+  document.querySelector("#meeting-label").textContent = isDaily
+    ? `Scheduled meetings ${isToday ? "today" : "this day"}`
+    : `Scheduled meetings ${isCurrentWeek ? "this week" : "during selected week"}`;
 }
 
-document.querySelector("#previous-week").addEventListener("click", () => {
-  weekStart = addDays(weekStart, -7);
+previousPeriodButton.addEventListener("click", () => {
+  if (timetableView === "day") {
+    selectedDate = addDays(selectedDate, -1);
+    weekStart = getMonday(selectedDate);
+  } else {
+    weekStart = addDays(weekStart, -7);
+    selectedDate = new Date(weekStart);
+  }
   renderTimetable();
 });
 
-document.querySelector("#next-week").addEventListener("click", () => {
-  weekStart = addDays(weekStart, 7);
+nextPeriodButton.addEventListener("click", () => {
+  if (timetableView === "day") {
+    selectedDate = addDays(selectedDate, 1);
+    weekStart = getMonday(selectedDate);
+  } else {
+    weekStart = addDays(weekStart, 7);
+    selectedDate = new Date(weekStart);
+  }
   renderTimetable();
 });
 
 document.querySelector("#current-week").addEventListener("click", () => {
   weekStart = new Date(currentMonday);
+  selectedDate = new Date(todayStart);
   renderTimetable();
 });
 
+dailyViewButton.addEventListener("click", () => setTimetableView("day"));
+weeklyViewButton.addEventListener("click", () => setTimetableView("week"));
 document.querySelector("#generate-timetable").addEventListener("click", openGenerationPreview);
 document.querySelector("#apply-generated-timetable").addEventListener("click", applyGeneratedTimetable);
 document.querySelector("#add-weekly-meeting").addEventListener("click", () => openMeetingEditor());
@@ -1402,5 +1505,4 @@ teacherSelect.replaceChildren(...teacherOptions.map((teacher) => {
 }));
 loadScheduleOverrides();
 loadSubjectPeriodRestrictions();
-renderSummary();
 renderTimetable();
