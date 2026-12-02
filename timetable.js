@@ -1075,9 +1075,64 @@ function updateMeetingTypeFields() {
   document.querySelector("#meeting-contact").required = !isClass;
 }
 
+function showMeetingFormError(message) {
+  meetingFormError.textContent = message;
+  meetingFormError.hidden = false;
+}
+
+function clearMeetingFormError() {
+  meetingFormError.textContent = "";
+  meetingFormError.hidden = true;
+  meetingForm.querySelectorAll("input, select").forEach((field) => field.setCustomValidity(""));
+}
+
+function validateMeetingFormFields() {
+  const type = document.querySelector("#meeting-type").value;
+  const nameInput = document.querySelector("#meeting-name");
+  const codeInput = document.querySelector("#meeting-code");
+  const teacherInput = document.querySelector("#meeting-teacher");
+  const contactInput = document.querySelector("#meeting-contact");
+  const locationInput = document.querySelector("#meeting-location");
+  const startInput = document.querySelector("#meeting-start");
+  const endInput = document.querySelector("#meeting-end");
+  const fields = [nameInput, codeInput, teacherInput, contactInput, locationInput, startInput, endInput];
+  fields.forEach((field) => field.setCustomValidity(""));
+
+  const requiredTextFields = type === "class"
+    ? [[nameInput, "Enter a meeting name."], [codeInput, "Enter a course code."], [locationInput, "Enter a location."]]
+    : [[nameInput, "Enter a meeting name."], [contactInput, "Enter who is hosting the study group."], [locationInput, "Enter a location."]];
+  for (const [field, message] of requiredTextFields) {
+    if (!field.value.trim()) {
+      field.setCustomValidity(message);
+      return field;
+    }
+  }
+  if (type === "class" && !teacherOptions.some((teacher) => teacher.id === teacherInput.value)) {
+    teacherInput.setCustomValidity("Choose a teacher from the list.");
+    return teacherInput;
+  }
+
+  for (const field of [startInput, endInput]) {
+    if (!field.value) {
+      field.setCustomValidity("Choose a time between 8:00 AM and 6:00 PM in 15-minute increments.");
+      return field;
+    }
+    if (!field.checkValidity()) {
+      field.setCustomValidity("Choose a time between 8:00 AM and 6:00 PM in 15-minute increments.");
+      return field;
+    }
+  }
+  if (toMinutes(endInput.value) <= toMinutes(startInput.value)) {
+    endInput.setCustomValidity("The end time must be later than the start time.");
+    return endInput;
+  }
+  return null;
+}
+
 function openMeetingEditor(item = null) {
   editingMeetingId = item?.id || null;
   meetingForm.reset();
+  meetingForm.querySelectorAll("input, select").forEach((field) => field.setCustomValidity(""));
   meetingFormError.hidden = true;
   meetingFormError.textContent = "";
   document.querySelector("#meeting-dialog-title").textContent = item ? "Edit recurring series" : "Add weekly meeting";
@@ -1113,13 +1168,21 @@ function createMeetingId() {
 
 function saveMeeting(event) {
   event.preventDefault();
+  meetingFormError.hidden = true;
+  meetingFormError.textContent = "";
+  const invalidField = validateMeetingFormFields();
+  if (invalidField) {
+    showMeetingFormError(invalidField.validationMessage);
+    invalidField.reportValidity();
+    return;
+  }
   if (!meetingForm.reportValidity()) return;
   const formData = new FormData(meetingForm);
   const type = String(formData.get("type"));
   const selectedDays = formData.getAll("days").map(String);
   if (selectedDays.length === 0) {
-    meetingFormError.textContent = "Choose at least one weekday for this recurring series.";
-    meetingFormError.hidden = false;
+    showMeetingFormError("Choose at least one weekday for this recurring series.");
+    meetingForm.querySelector('input[name="days"]').focus();
     return;
   }
 
@@ -1138,8 +1201,7 @@ function saveMeeting(event) {
   };
   if (type === "class") item.teacherId = teacherId;
   if (!isValidScheduleItem(item)) {
-    meetingFormError.textContent = "Provide complete meeting details and a valid time window between 8:00 AM and 6:00 PM in 15-minute increments.";
-    meetingFormError.hidden = false;
+    showMeetingFormError("The meeting details are invalid. Check the selected teacher and time window.");
     return;
   }
 
@@ -1153,20 +1215,17 @@ function saveMeeting(event) {
     : [...scheduleItems, item];
   const nextPlacements = weeklyPlacements.filter((placement) => placement.itemId !== item.id || !scheduleDefinitionChanged);
   if (!isValidScheduleItems(nextItems)) {
-    meetingFormError.textContent = "The weekly schedule could not be validated. Check for duplicate or incomplete entries.";
-    meetingFormError.hidden = false;
+    showMeetingFormError("The weekly schedule could not be validated. Check for duplicate or incomplete entries.");
     return;
   }
   const violation = getManualScheduleViolation(item.id, nextItems, nextPlacements);
   if (violation) {
-    meetingFormError.textContent = violation;
-    meetingFormError.hidden = false;
+    showMeetingFormError(violation);
     return;
   }
   const nextOverrides = scheduleOverrides.filter((override) => isValidOverrideForItems(override, nextItems));
   if (!persistScheduleState(nextOverrides, nextPlacements, "This weekly schedule could not be saved in your browser.", nextItems)) {
-    meetingFormError.textContent = "The weekly schedule could not be saved. Your current timetable is unchanged.";
-    meetingFormError.hidden = false;
+    showMeetingFormError("The weekly schedule could not be saved. Your current timetable is unchanged.");
     return;
   }
   meetingDialog.close();
@@ -1318,6 +1377,8 @@ document.querySelector("#apply-generated-timetable").addEventListener("click", a
 document.querySelector("#add-weekly-meeting").addEventListener("click", () => openMeetingEditor());
 document.querySelector("#meeting-type").addEventListener("change", updateMeetingTypeFields);
 meetingForm.addEventListener("submit", saveMeeting);
+meetingForm.addEventListener("input", clearMeetingFormError);
+meetingForm.addEventListener("change", clearMeetingFormError);
 document.querySelector("#cancel-meeting-edit").addEventListener("click", () => meetingDialog.close());
 document.querySelector("#cancel-meeting-delete").addEventListener("click", () => meetingDeleteDialog.close());
 document.querySelector("#confirm-meeting-delete").addEventListener("click", deleteMeeting);
