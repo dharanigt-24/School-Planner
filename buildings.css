@@ -712,6 +712,41 @@
   line-height: 1.55;
 }
 
+.room-management-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.room-management-actions button {
+  min-height: 29px;
+  padding: 0 9px;
+  border: 1px solid #e8e5f3;
+  border-radius: 7px;
+  background: white;
+  color: #7058cf;
+  cursor: pointer;
+  font-size: 8px;
+  font-weight: 700;
+  transition: background .16s ease, border-color .16s ease;
+}
+
+.room-management-actions .edit-room-button:hover {
+  border-color: #d7cdf8;
+  background: #f7f4ff;
+}
+
+.room-management-actions .delete-room-button {
+  border-color: #f1e4e3;
+  color: #c6756f;
+}
+
+.room-management-actions .delete-room-button:hover {
+  border-color: #ebcecb;
+  background: #fff6f5;
+}
+
 .details-empty {
   margin: 32px 4px;
   color: #999bab;
@@ -719,9 +754,51 @@
   line-height: 1.6;
 }
 
+.management-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: -9px 0 16px;
+  padding: 9px 12px;
+  border: 1px solid #dceee4;
+  border-radius: 8px;
+  background: #f1faf5;
+  color: #4b8c6b;
+  font-size: 10px;
+  line-height: 1.45;
+}
+
+.management-feedback[hidden] {
+  display: none;
+}
+
+.management-feedback.feedback-error {
+  border-color: #f1dfdd;
+  background: #fff6f5;
+  color: #b7615b;
+}
+
+.feedback-dismiss {
+  width: 23px;
+  height: 23px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 70%);
+  color: currentColor;
+  cursor: pointer;
+  font-size: 16px;
+  line-height: 1;
+}
+
 .room-dialog {
   max-height: min(92vh, 650px);
   overflow-y: auto;
+}
+
+.dialog-field-wide {
+  grid-column: 1 / -1;
 }
 
 .dialog-context {
@@ -766,6 +843,63 @@
 
 .form-error[hidden] {
   display: none;
+}
+
+.delete-room-dialog .eyebrow {
+  margin-bottom: 7px;
+  color: #bf716c;
+}
+
+.delete-room-dialog h2 {
+  margin: 0 0 10px;
+  color: #303047;
+  font-family: Manrope, sans-serif;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -.5px;
+}
+
+.delete-room-copy {
+  margin: 0;
+  color: #888a9b;
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.delete-room-copy strong {
+  color: #55566a;
+  font-weight: 700;
+}
+
+.delete-room-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 23px;
+}
+
+.delete-room-actions .button {
+  min-height: 36px;
+  font-size: 10px;
+}
+
+.cancel-delete {
+  border: 1px solid #e9e9ef;
+  background: white;
+  color: #77798b;
+}
+
+.cancel-delete:hover {
+  background: #f8f8fb;
+}
+
+.confirm-delete {
+  background: #d66f68;
+  color: white;
+}
+
+.confirm-delete:hover {
+  background: #c75f59;
 }
 
 @media (max-width: 1280px) {

@@ -92,11 +92,19 @@ const searchInput = document.querySelector("#building-search");
 const roomFilters = document.querySelectorAll(".room-filter");
 const roomDialog = document.querySelector("#room-dialog");
 const roomForm = document.querySelector("#new-room-form");
-const roomNameInput = document.querySelector("#room-number");
+const roomNameInput = document.querySelector("#room-name");
+const roomNumberInput = document.querySelector("#room-number");
 const roomError = document.querySelector("#room-form-error");
+const feedback = document.querySelector("#management-feedback");
+const deleteRoomDialog = document.querySelector("#delete-room-dialog");
+const confirmDeleteButton = document.querySelector("#confirm-delete-room");
+const storageKey = "campus-classrooms-v1";
 let selectedBuildingId = buildingData[0].id;
 let selectedRoomId = null;
 let activeRoomFilter = "all";
+let editingRoomId = null;
+let deletingRoomId = null;
+let roomIdSequence = 0;
 
 function getSelectedBuilding() {
   return buildingData.find((building) => building.id === selectedBuildingId);
@@ -109,6 +117,121 @@ function getStatusLabel(status) {
     reserved: "Reserved",
     maintenance: "Maintenance",
   }[status];
+}
+
+function showFeedback(message, type) {
+  feedback.replaceChildren(document.createTextNode(message));
+  feedback.className = `management-feedback feedback-${type}`;
+  feedback.hidden = false;
+
+  const dismiss = document.createElement("button");
+  dismiss.className = "feedback-dismiss";
+  dismiss.type = "button";
+  dismiss.setAttribute("aria-label", "Dismiss message");
+  dismiss.textContent = "×";
+  dismiss.addEventListener("click", () => {
+    feedback.hidden = true;
+  });
+  feedback.append(dismiss);
+}
+
+function isValidSavedRoom(room) {
+  const allowedTypes = ["Classroom", "Science lab", "Lecture hall", "Study room", "Computer lab"];
+  const allowedStatuses = ["available", "in-use", "reserved", "maintenance"];
+  return room
+    && typeof room.id === "string"
+    && room.id.length > 0
+    && typeof room.name === "string"
+    && room.name.trim().length > 0
+    && room.name.length <= 70
+    && typeof room.roomNumber === "string"
+    && room.roomNumber.trim().length > 0
+    && room.roomNumber.length <= 16
+    && allowedTypes.includes(room.type)
+    && Number.isInteger(room.floor)
+    && room.floor >= 1
+    && room.floor <= 20
+    && Number.isInteger(room.capacity)
+    && room.capacity >= 1
+    && room.capacity <= 500
+    && allowedStatuses.includes(room.status)
+    && Array.isArray(room.equipment)
+    && room.equipment.length <= 10
+    && room.equipment.every((item) => typeof item === "string" && item.length <= 60);
+}
+
+function isValidSavedState(state) {
+  if (!state || state.version !== 1 || !Array.isArray(state.buildings) || state.buildings.length !== buildingData.length) return false;
+  const seenBuildingIds = new Set();
+  return state.buildings.every((savedBuilding) => {
+    if (!savedBuilding || typeof savedBuilding.id !== "string" || seenBuildingIds.has(savedBuilding.id)) return false;
+    seenBuildingIds.add(savedBuilding.id);
+    if (!buildingData.some((building) => building.id === savedBuilding.id)) return false;
+    if (!Number.isInteger(savedBuilding.floors) || savedBuilding.floors < 1 || savedBuilding.floors > 20) return false;
+    if (!Array.isArray(savedBuilding.rooms) || !savedBuilding.rooms.every(isValidSavedRoom)) return false;
+    const roomIds = new Set(savedBuilding.rooms.map((room) => room.id));
+    const roomNumbers = new Set(savedBuilding.rooms.map((room) => room.roomNumber.trim().toLowerCase()));
+    const roomNamesInBuilding = new Set(savedBuilding.rooms.map((room) => room.name.trim().toLowerCase()));
+    return roomIds.size === savedBuilding.rooms.length
+      && roomNumbers.size === savedBuilding.rooms.length
+      && roomNamesInBuilding.size === savedBuilding.rooms.length;
+  });
+}
+
+function loadSavedRooms() {
+  let serialized;
+  try {
+    serialized = window.localStorage.getItem(storageKey);
+  } catch (error) {
+    console.error("Could not read saved classroom data.", error);
+    showFeedback("Your browser blocked access to saved classrooms. Changes in this session may not persist.", "error");
+    return;
+  }
+  if (!serialized) return;
+
+  let savedState;
+  try {
+    savedState = JSON.parse(serialized);
+  } catch (error) {
+    console.error("Saved classroom data is not valid JSON.", error);
+    showFeedback("Saved classroom data could not be loaded. The sample directory is shown instead.", "error");
+    return;
+  }
+  if (!isValidSavedState(savedState)) {
+    console.error("Saved classroom data did not match the expected format.");
+    showFeedback("Saved classroom data has an unsupported format. The sample directory is shown instead.", "error");
+    return;
+  }
+
+  savedState.buildings.forEach((savedBuilding) => {
+    const building = buildingData.find((item) => item.id === savedBuilding.id);
+    building.rooms = savedBuilding.rooms;
+    building.floors = Math.max(savedBuilding.floors, ...building.rooms.map((room) => room.floor), 1);
+  });
+}
+
+function persistBuildingRooms(building, rooms) {
+  const floors = Math.max(building.floors, ...rooms.map((room) => room.floor), 1);
+  const savedState = {
+    version: 1,
+    buildings: buildingData.map((item) => ({
+      id: item.id,
+      floors: item.id === building.id ? floors : item.floors,
+      rooms: item.id === building.id ? rooms : item.rooms,
+    })),
+  };
+
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(savedState));
+  } catch (error) {
+    console.error("Could not save classroom changes.", error);
+    showFeedback("Classroom changes could not be saved in this browser. Check storage availability and try again.", "error");
+    return false;
+  }
+
+  building.rooms = rooms;
+  building.floors = floors;
+  return true;
 }
 
 function getFilteredBuildings(query) {
@@ -285,6 +408,20 @@ function renderRoomDetails(building, room) {
     equipment.append(tag);
   });
 
+  const actions = document.createElement("div");
+  actions.className = "room-management-actions";
+  const editButton = document.createElement("button");
+  editButton.className = "edit-room-button";
+  editButton.type = "button";
+  editButton.textContent = "Edit room";
+  editButton.addEventListener("click", () => openRoomDialog(room.id));
+  const deleteButton = document.createElement("button");
+  deleteButton.className = "delete-room-button";
+  deleteButton.type = "button";
+  deleteButton.textContent = "Delete";
+  deleteButton.addEventListener("click", () => openDeleteRoomDialog(room.id));
+  actions.append(editButton, deleteButton);
+
   const note = document.createElement("p");
   note.className = "details-note";
   note.textContent = room.status === "available"
@@ -293,7 +430,7 @@ function renderRoomDetails(building, room) {
       ? "This room is temporarily unavailable while campus services complete maintenance."
       : "Check your class schedule for the next available time in this room.";
 
-  roomDetails.append(top, name, code, status, facts, equipmentTitle, equipment, note);
+  roomDetails.append(top, name, code, status, facts, equipmentTitle, equipment, actions, note);
 }
 
 function renderRooms() {
@@ -337,6 +474,7 @@ function renderBuildingOverview() {
   document.querySelector("#room-floor").value = String(Math.min(2, building.floors));
   document.querySelector("#room-total").textContent = String(buildingData.reduce((total, item) => total + item.rooms.length, 0));
   document.querySelector("#building-total").textContent = String(buildingData.length);
+  document.querySelector("#floor-count-summary").textContent = `Across ${buildingData.reduce((total, item) => total + item.floors, 0)} floors`;
   document.querySelector("#available-total").textContent = String(buildingData.reduce((total, item) => total + item.rooms.filter((room) => room.status === "available").length, 0));
   document.querySelector("#available-summary").textContent = `${document.querySelector("#available-total").textContent} open now`;
   document.querySelector("#capacity-total").textContent = buildingData
@@ -351,14 +489,84 @@ function render() {
   renderRooms();
 }
 
-document.querySelector("#open-room-dialog").addEventListener("click", () => {
+function openRoomDialog(roomId) {
+  const building = getSelectedBuilding();
+  const room = roomId ? building.rooms.find((item) => item.id === roomId) : null;
+  if (roomId && !room) {
+    showFeedback("That classroom could not be found. Refresh the directory and try again.", "error");
+    return;
+  }
+
+  editingRoomId = room ? room.id : null;
+  roomForm.reset();
   roomError.hidden = true;
+  document.querySelector("#room-dialog-title").textContent = room ? "Edit classroom" : "Add a classroom";
+  const context = document.querySelector(".dialog-context");
+  const dialogBuildingName = document.querySelector("#dialog-building-name");
+  dialogBuildingName.textContent = building.name;
+  context.replaceChildren(
+    document.createTextNode(room ? `Update the details for ${room.roomNumber} in ` : "Add a learning space to "),
+    dialogBuildingName,
+    document.createTextNode("."),
+  );
+  document.querySelector("#save-room-label").textContent = room ? "Save changes" : "Add classroom";
+  document.querySelector("#room-floor").max = "20";
+  document.querySelector("#room-floor").value = String(Math.min(room ? room.floor : 2, 20));
+  if (room) {
+    roomNameInput.value = room.name;
+    roomNumberInput.value = room.roomNumber;
+    document.querySelector("#room-type").value = room.type;
+    document.querySelector("#room-status").value = room.status;
+    document.querySelector("#room-floor").value = String(room.floor);
+    document.querySelector("#room-capacity").value = String(room.capacity);
+    document.querySelector("#room-equipment").value = room.equipment.join(", ");
+  }
   roomDialog.showModal();
   roomNameInput.focus();
-});
+}
+
+function openDeleteRoomDialog(roomId) {
+  const building = getSelectedBuilding();
+  const room = building.rooms.find((item) => item.id === roomId);
+  if (!room) {
+    showFeedback("That classroom could not be found. Refresh the directory and try again.", "error");
+    return;
+  }
+
+  deletingRoomId = room.id;
+  document.querySelector("#delete-room-name").textContent = `${room.name} (${room.roomNumber})`;
+  document.querySelector("#delete-building-name").textContent = building.name;
+  deleteRoomDialog.showModal();
+}
+
+document.querySelector("#open-room-dialog").addEventListener("click", () => openRoomDialog());
 
 roomDialog.addEventListener("click", (event) => {
   if (event.target === roomDialog) roomDialog.close();
+});
+
+deleteRoomDialog.addEventListener("click", (event) => {
+  if (event.target === deleteRoomDialog) deleteRoomDialog.close();
+});
+
+document.querySelector("#cancel-delete-room").addEventListener("click", () => deleteRoomDialog.close());
+
+confirmDeleteButton.addEventListener("click", () => {
+  const building = getSelectedBuilding();
+  const room = building.rooms.find((item) => item.id === deletingRoomId);
+  if (!room) {
+    deleteRoomDialog.close();
+    showFeedback("That classroom could not be found. Refresh the directory and try again.", "error");
+    return;
+  }
+
+  const rooms = building.rooms.filter((item) => item.id !== room.id);
+  if (!persistBuildingRooms(building, rooms)) return;
+  selectedRoomId = null;
+  deletingRoomId = null;
+  deleteRoomDialog.close();
+  render();
+  showFeedback(`${room.name} was removed from ${building.name}.`, "success");
 });
 
 roomFilters.forEach((button) => {
@@ -394,31 +602,50 @@ roomForm.addEventListener("submit", (event) => {
 
   const formData = new FormData(roomForm);
   const building = getSelectedBuilding();
-  const roomNumber = String(formData.get("name")).trim();
-  const duplicate = building.rooms.some((room) => room.roomNumber.toLowerCase() === roomNumber.toLowerCase() || room.name.toLowerCase() === roomNumber.toLowerCase());
-  if (duplicate) {
+  const roomName = String(formData.get("name")).trim();
+  const roomNumber = String(formData.get("number")).trim();
+  const equipment = String(formData.get("equipment")).split(",").map((item) => item.trim()).filter(Boolean);
+  if (equipment.length > 10 || equipment.some((item) => item.length > 60)) {
     roomError.hidden = false;
-    roomError.textContent = "A room with that name or number already exists in this building.";
-    roomNameInput.focus();
+    roomError.textContent = "Enter up to 10 equipment items, each 60 characters or fewer.";
+    document.querySelector("#room-equipment").focus();
     return;
   }
 
+  const normalizedName = roomName.toLowerCase();
+  const normalizedNumber = roomNumber.toLowerCase();
+  const duplicateName = building.rooms.some((room) => room.id !== editingRoomId
+    && [room.name.toLowerCase(), room.roomNumber.toLowerCase()].includes(normalizedName));
+  const duplicateNumber = building.rooms.some((room) => room.id !== editingRoomId
+    && [room.name.toLowerCase(), room.roomNumber.toLowerCase()].includes(normalizedNumber));
+  if (duplicateName || duplicateNumber) {
+    roomError.hidden = false;
+    roomError.textContent = "A classroom with that name or number already exists in this building.";
+    (duplicateName ? roomNameInput : roomNumberInput).focus();
+    return;
+  }
+
+  const existingRoom = building.rooms.find((room) => room.id === editingRoomId);
   const room = {
-    id: `${building.id}-room-${Date.now()}`,
+    id: existingRoom ? existingRoom.id : `${building.id}-room-${Date.now()}-${++roomIdSequence}`,
     roomNumber,
-    name: roomNumber,
+    name: roomName,
     type: String(formData.get("type")),
     floor: Number(formData.get("floor")),
     capacity: Number(formData.get("capacity")),
-    status: "available",
-    equipment: String(formData.get("equipment")).split(",").map((item) => item.trim()).filter(Boolean),
+    status: String(formData.get("status")),
+    equipment,
   };
-  building.rooms.push(room);
-  building.floors = Math.max(building.floors, room.floor);
+  const rooms = existingRoom
+    ? building.rooms.map((item) => item.id === existingRoom.id ? room : item)
+    : [...building.rooms, room];
+  if (!persistBuildingRooms(building, rooms)) return;
   selectedRoomId = room.id;
   roomForm.reset();
   roomDialog.close();
   render();
+  showFeedback(`${room.name} ${existingRoom ? "was updated" : "was added"} in ${building.name}.`, "success");
 });
 
+loadSavedRooms();
 render();

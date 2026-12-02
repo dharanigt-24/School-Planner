@@ -102,6 +102,7 @@
               Add classroom
             </button>
           </section>
+          <div class="management-feedback" id="management-feedback" role="status" aria-live="polite" hidden></div>
 
           <section class="stats-grid buildings-stats" aria-label="Campus facilities at a glance">
             <article class="stat-card">
@@ -112,7 +113,7 @@
             <article class="stat-card">
               <div class="stat-top"><span class="stat-icon icon-peach"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h2v2H8zM14 8h2v2h-2zM8 14h2v2H8zM14 14h2v2h-2z"/></svg></span><span class="stat-trend trend-orange">LEARNING SPACES</span></div>
               <p class="stat-value" id="room-total">53</p><p class="stat-label">Classrooms &amp; labs</p>
-              <div class="stat-progress"><span style="width: 76%"></span></div><p class="progress-caption">Across 13 floors</p>
+              <div class="stat-progress"><span style="width: 76%"></span></div><p class="progress-caption" id="floor-count-summary">Across 13 floors</p>
             </article>
             <article class="stat-card">
               <div class="stat-top"><span class="stat-icon icon-mint"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8 12 2.5 2.5L16 9"/></svg></span><span class="stat-trend trend-green" id="available-summary">12 open now</span></div>
@@ -177,7 +178,7 @@
               </div>
             </section>
           </div>
-          <footer class="page-footer"><span>Campus spaces, all in one place <span aria-hidden="true">✦</span></span><span id="last-updated">Live campus directory</span></footer>
+          <footer class="page-footer"><span>Campus spaces, all in one place <span aria-hidden="true">✦</span></span><span id="last-updated">Changes save in this browser</span></footer>
         </div>
       </main>
     </div>
@@ -188,19 +189,34 @@
         <p class="eyebrow">CAMPUS DIRECTORY</p>
         <h2 id="room-dialog-title">Add a classroom</h2>
         <p class="dialog-context">Add a learning space to <strong id="dialog-building-name">North Hall</strong>.</p>
-        <label for="room-number">Room name or number</label>
-        <input id="room-number" name="name" type="text" placeholder="e.g. Room 214" required maxlength="35" />
+        <div class="dialog-fields">
+          <div><label for="room-name">Classroom name</label><input id="room-name" name="name" type="text" placeholder="e.g. Flexible Learning Studio" required maxlength="70" /></div>
+          <div><label for="room-number">Room number</label><input id="room-number" name="number" type="text" placeholder="e.g. N-214" required maxlength="16" /></div>
+        </div>
         <div class="dialog-fields">
           <div><label for="room-type">Room type</label><select id="room-type" name="type"><option>Classroom</option><option>Science lab</option><option>Lecture hall</option><option>Study room</option><option>Computer lab</option></select></div>
-          <div><label for="room-floor">Floor</label><input id="room-floor" name="floor" type="number" min="1" max="20" value="1" required /></div>
+          <div><label for="room-status">Availability</label><select id="room-status" name="status"><option value="available">Available</option><option value="in-use">In use</option><option value="reserved">Reserved</option><option value="maintenance">Maintenance</option></select></div>
         </div>
         <div class="dialog-fields">
+          <div><label for="room-floor">Floor</label><input id="room-floor" name="floor" type="number" min="1" max="20" value="1" required /></div>
           <div><label for="room-capacity">Seat capacity</label><input id="room-capacity" name="capacity" type="number" min="1" max="500" value="30" required /></div>
-          <div><label for="room-equipment">Equipment</label><input id="room-equipment" name="equipment" type="text" placeholder="Projector, whiteboard" maxlength="60" /></div>
+        </div>
+        <div class="dialog-fields">
+          <div class="dialog-field-wide"><label for="room-equipment">Equipment</label><input id="room-equipment" name="equipment" type="text" placeholder="Projector, whiteboard" maxlength="120" /></div>
         </div>
         <p class="form-error" id="room-form-error" role="alert" hidden></p>
-        <button class="button button-primary dialog-submit" type="submit">Add classroom <span aria-hidden="true">→</span></button>
+        <button class="button button-primary dialog-submit" id="save-room-button" type="submit"><span id="save-room-label">Add classroom</span><span aria-hidden="true">→</span></button>
       </form>
+    </dialog>
+    <dialog class="task-dialog delete-room-dialog" id="delete-room-dialog" aria-labelledby="delete-room-title">
+      <form method="dialog" class="dialog-close-form"><button class="dialog-close" aria-label="Close dialog">×</button></form>
+      <p class="eyebrow">CAMPUS DIRECTORY</p>
+      <h2 id="delete-room-title">Delete classroom?</h2>
+      <p class="delete-room-copy">This will remove <strong id="delete-room-name"></strong> from <strong id="delete-building-name"></strong>. This cannot be undone.</p>
+      <div class="delete-room-actions">
+        <button class="button cancel-delete" id="cancel-delete-room" type="button">Keep classroom</button>
+        <button class="button confirm-delete" id="confirm-delete-room" type="button">Delete classroom</button>
+      </div>
     </dialog>
     <script src="buildings.js"></script>
   </body>
