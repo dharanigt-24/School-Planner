@@ -140,9 +140,12 @@
                 <h2 id="timetable-title">Your weekly schedule</h2>
                 <p id="week-range">Loading this week...</p>
               </div>
-              <div class="timetable-legend" aria-label="Event types">
-                <span><i class="legend-class"></i>Classes</span>
-                <span><i class="legend-study"></i>Study groups</span>
+              <div class="timetable-panel-actions">
+                <div class="timetable-legend" aria-label="Event types">
+                  <span><i class="legend-class"></i>Classes</span>
+                  <span><i class="legend-study"></i>Study groups</span>
+                </div>
+                <button class="timetable-generate-button" id="generate-timetable" type="button">Generate timetable</button>
               </div>
             </div>
             <p class="timetable-feedback" id="timetable-feedback" role="status" aria-live="polite" hidden></p>
@@ -167,6 +170,19 @@
             </div>
             <p class="timetable-hint" id="timetable-hint">Drag a block or use the arrow keys to move it by 15 minutes. Teacher rules: Monday–Friday, 8:00 AM–5:00 PM; up to 4 teaching hours per day and 16 per week; leave 15 minutes between classes. Teacher classes and office hours are unavailable. Subject time windows are configured in the subject catalog. Classroom conflicts use the current location label.</p>
           </section>
+
+          <dialog class="timetable-generation-dialog" id="timetable-generation-dialog" aria-labelledby="generation-dialog-title">
+            <p class="eyebrow">SMART SCHEDULING</p>
+            <h2 id="generation-dialog-title">Review generated timetable</h2>
+            <p class="generation-summary" id="generation-summary"></p>
+            <ul class="generation-preview-list" id="generation-preview-list"></ul>
+            <p class="generation-preview-note">Study groups keep their current weekly times. Existing one-off changes remain as dated exceptions.</p>
+            <p class="generation-error" id="generation-error" role="alert" hidden></p>
+            <div class="generation-dialog-actions">
+              <form method="dialog"><button class="generation-cancel-button" type="submit">Keep current timetable</button></form>
+              <button class="timetable-generate-button" id="apply-generated-timetable" type="button">Apply timetable</button>
+            </div>
+          </dialog>
 
           <section class="panel timetable-details" id="event-details" aria-label="Selected schedule item"></section>
           <footer class="page-footer"><span>Make time for what matters <span aria-hidden="true">✦</span></span><span>Recurring weekly schedule</span></footer>

@@ -40,6 +40,10 @@ const classroomConflictList = document.querySelector("#classroom-conflict-list")
 const subjectPeriodConflictsRegion = document.querySelector("#subject-period-conflicts");
 const subjectPeriodConflictTitle = document.querySelector("#subject-period-conflicts-title");
 const subjectPeriodConflictList = document.querySelector("#subject-period-conflict-list");
+const generationDialog = document.querySelector("#timetable-generation-dialog");
+const generationSummary = document.querySelector("#generation-summary");
+const generationPreviewList = document.querySelector("#generation-preview-list");
+const generationError = document.querySelector("#generation-error");
 const today = new Date();
 const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
 const currentMonday = new Date(todayStart);
@@ -48,9 +52,11 @@ const storageKey = "campus-weekly-timetable-v1";
 let weekStart = new Date(currentMonday);
 let selectedOccurrenceId = null;
 let scheduleOverrides = [];
+let weeklyPlacements = [];
 let pointerDrag = null;
 let subjectPeriodRestrictions = new Map();
 let subjectPeriodRulesAvailable = true;
+let pendingWeeklyPlacements = null;
 
 function toMinutes(value) {
   const [hours, minutes] = value.split(":").map(Number);
@@ -104,6 +110,21 @@ function isValidOverride(override) {
   const start = toMinutes(override.start);
   const duration = toMinutes(item.end) - toMinutes(item.start);
   return start >= dayStart && start + duration <= dayEnd;
+}
+
+function isValidWeeklyPlacement(placement) {
+  if (!placement || typeof placement.itemId !== "string" || typeof placement.sourceDayKey !== "string"
+    || typeof placement.day !== "string" || typeof placement.start !== "string") return false;
+  const item = scheduleItems.find((entry) => entry.id === placement.itemId && entry.type === "class");
+  if (!item || !item.days.includes(placement.sourceDayKey) || !days.some((day) => day.key === placement.day)
+    || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(placement.start)) return false;
+  const start = toMinutes(placement.start);
+  const duration = toMinutes(item.end) - toMinutes(item.start);
+  return start >= dayStart && start % 15 === 0 && start + duration <= dayEnd;
+}
+
+function getWeeklyPlacement(itemId, sourceDayKey) {
+  return weeklyPlacements.find((placement) => placement.itemId === itemId && placement.sourceDayKey === sourceDayKey);
 }
 
 function showScheduleFeedback(message, type) {
@@ -388,6 +409,8 @@ function findSubjectPeriodConflicts(occurrences) {
 }
 
 function loadScheduleOverrides() {
+  scheduleOverrides = [];
+  weeklyPlacements = [];
   let serialized;
   try {
     serialized = window.localStorage.getItem(storageKey);
@@ -406,15 +429,36 @@ function loadScheduleOverrides() {
     showScheduleFeedback("Saved timetable changes could not be loaded. The sample schedule is shown instead.", "error");
     return;
   }
-  const valid = saved && saved.version === 1 && Array.isArray(saved.overrides)
+  const valid = saved && (saved.version === 1 || saved.version === 2) && Array.isArray(saved.overrides)
     && saved.overrides.every(isValidOverride)
-    && new Set(saved.overrides.map((override) => override.occurrenceId)).size === saved.overrides.length;
+    && new Set(saved.overrides.map((override) => override.occurrenceId)).size === saved.overrides.length
+    && (saved.version === 1 || (Array.isArray(saved.weeklyPlacements)
+      && saved.weeklyPlacements.every(isValidWeeklyPlacement)
+      && new Set(saved.weeklyPlacements.map((placement) => `${placement.itemId}:${placement.sourceDayKey}`)).size === saved.weeklyPlacements.length));
   if (!valid) {
     console.error("Saved timetable changes did not match the expected format.");
     showScheduleFeedback("Saved timetable changes have an unsupported format. The sample schedule is shown instead.", "error");
     return;
   }
   scheduleOverrides = saved.overrides;
+  if (saved.version === 2) weeklyPlacements = saved.weeklyPlacements;
+}
+
+function persistScheduleState(nextOverrides, nextWeeklyPlacements, errorMessage) {
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify({
+      version: 2,
+      overrides: nextOverrides,
+      weeklyPlacements: nextWeeklyPlacements,
+    }));
+  } catch (error) {
+    console.error("Could not save timetable changes.", error);
+    showScheduleFeedback(errorMessage, "error");
+    return false;
+  }
+  scheduleOverrides = nextOverrides;
+  weeklyPlacements = nextWeeklyPlacements;
+  return true;
 }
 
 function getWeekOccurrences() {
@@ -423,9 +467,10 @@ function getWeekOccurrences() {
     const sourceDate = addDays(weekStart, sourceDayIndex);
     const occurrenceId = getOccurrenceId(item, sourceDate);
     const override = scheduleOverrides.find((entry) => entry.occurrenceId === occurrenceId);
-    const dayKey = override?.day || sourceDayKey;
+    const weeklyPlacement = getWeeklyPlacement(item.id, sourceDayKey);
+    const dayKey = override?.day || weeklyPlacement?.day || sourceDayKey;
     const dayIndex = days.findIndex((day) => day.key === dayKey);
-    const start = override?.start || item.start;
+    const start = override?.start || weeklyPlacement?.start || item.start;
     const duration = toMinutes(item.end) - toMinutes(item.start);
     return {
       id: occurrenceId,
@@ -437,6 +482,199 @@ function getWeekOccurrences() {
       end: formatClock(toMinutes(start) + duration),
     };
   }));
+}
+
+function createGeneratedOccurrence(meeting, dayKey, start) {
+  const duration = toMinutes(meeting.item.end) - toMinutes(meeting.item.start);
+  return {
+    id: `generated:${meeting.item.id}:${meeting.sourceDayKey}`,
+    item: meeting.item,
+    sourceDayKey: meeting.sourceDayKey,
+    dayKey,
+    start: formatClock(start),
+    end: formatClock(start + duration),
+    date: weekStart,
+  };
+}
+
+function hasTeacherProfileBreakConflict(occurrence) {
+  const teacherId = occurrence.item.teacherId;
+  if (!teacherId) return false;
+  const profile = teacherSchedules[teacherId];
+  if (!profile) return true;
+  const start = toMinutes(occurrence.start);
+  const end = toMinutes(occurrence.end);
+  return (profile[occurrence.dayKey] || []).some(([profileStart, profileEnd, type, title]) => {
+    if (type !== "class") return false;
+    const eventStart = toMinutes(profileStart);
+    const eventEnd = toMinutes(profileEnd);
+    if (title === occurrence.item.name && start === eventStart && end === eventEnd) return false;
+    const gap = end <= eventStart ? eventStart - end : start >= eventEnd ? start - eventEnd : -1;
+    return gap < teacherRules.minimumClassBreakMinutes;
+  });
+}
+
+function findGeneratedTimetable() {
+  if (!subjectPeriodRulesAvailable) {
+    return { error: "Subject period rules could not be loaded. Fix the subject catalog data before generating a timetable." };
+  }
+  if (!teacherRules || !Array.isArray(teacherRules.allowedDays) || !teacherSchedules) {
+    return { error: "Teacher scheduling rules are unavailable, so a safe timetable cannot be generated." };
+  }
+
+  const fixedOccurrences = scheduleItems.filter((item) => item.type === "study")
+    .flatMap((item) => item.days.map((dayKey) => ({
+      id: `fixed:${item.id}:${dayKey}`,
+      item,
+      sourceDayKey: dayKey,
+      dayKey,
+      start: item.start,
+      end: item.end,
+      date: weekStart,
+    })));
+  const classes = scheduleItems.filter((item) => item.type === "class");
+  const meetings = classes.flatMap((item) => item.days.map((sourceDayKey) => {
+    const current = getWeeklyPlacement(item.id, sourceDayKey);
+    return {
+      item,
+      sourceDayKey,
+      currentDay: current?.day || sourceDayKey,
+      currentStart: current?.start || item.start,
+    };
+  }));
+  if (meetings.length === 0) return { error: "There are no class meetings available to schedule." };
+
+  const workStart = toMinutes(teacherRules.workStart);
+  const workEnd = toMinutes(teacherRules.workEnd);
+  meetings.forEach((meeting) => {
+    const duration = toMinutes(meeting.item.end) - toMinutes(meeting.item.start);
+    meeting.candidates = [];
+    teacherRules.allowedDays.forEach((dayKey) => {
+      if (!days.some((day) => day.key === dayKey)) return;
+      for (let start = workStart; start + duration <= Math.min(workEnd, dayEnd); start += 15) {
+        const occurrence = createGeneratedOccurrence(meeting, dayKey, start);
+        const overlapsFixed = fixedOccurrences.some((entry) => entry.dayKey === dayKey
+          && start < toMinutes(entry.end) && start + duration > toMinutes(entry.start));
+        if (overlapsFixed || getSubjectPeriodViolation(occurrence, dayKey, start, start + duration)
+          || hasTeacherProfileBreakConflict(occurrence)) continue;
+        const initialOccurrences = [...fixedOccurrences, occurrence];
+        if (getTeacherRuleViolation(occurrence, initialOccurrences, dayKey, start, start + duration)
+          || findTeacherConflicts([occurrence]).length > 0) continue;
+        const dayDistance = Math.abs(days.findIndex((day) => day.key === dayKey)
+          - days.findIndex((day) => day.key === meeting.currentDay));
+        const timeDistance = Math.abs(start - toMinutes(meeting.currentStart));
+        const cost = (dayKey === meeting.currentDay ? 0 : 100000) + dayDistance * 1000 + timeDistance;
+        meeting.candidates.push({ dayKey, start, occurrence, cost });
+      }
+    });
+    meeting.candidates.sort((first, second) => first.cost - second.cost
+      || days.findIndex((day) => day.key === first.dayKey) - days.findIndex((day) => day.key === second.dayKey)
+      || first.start - second.start);
+  });
+  if (meetings.some((meeting) => meeting.candidates.length === 0)) {
+    return { error: "At least one class has no available period under the current teacher and subject rules." };
+  }
+  meetings.sort((first, second) => first.candidates.length - second.candidates.length
+    || first.item.id.localeCompare(second.item.id)
+    || days.findIndex((day) => day.key === first.sourceDayKey) - days.findIndex((day) => day.key === second.sourceDayKey));
+
+  const placed = [];
+  let searchSteps = 0;
+  const searchLimit = 50000;
+  function placeNext(index) {
+    if (index === meetings.length) return true;
+    if (searchSteps >= searchLimit) return false;
+    const meeting = meetings[index];
+    for (const candidate of meeting.candidates) {
+      searchSteps += 1;
+      if (searchSteps > searchLimit) return false;
+      if (placed.some((entry) => entry.item.id === meeting.item.id && entry.dayKey === candidate.dayKey)) continue;
+      const duration = toMinutes(meeting.item.end) - toMinutes(meeting.item.start);
+      const overlapsPlaced = [...fixedOccurrences, ...placed].some((entry) => entry.dayKey === candidate.dayKey
+        && candidate.start < toMinutes(entry.end) && candidate.start + duration > toMinutes(entry.start));
+      if (overlapsPlaced || getSubjectPeriodViolation(candidate.occurrence, candidate.dayKey, candidate.start, candidate.start + duration)
+        || hasTeacherProfileBreakConflict(candidate.occurrence)) continue;
+      const currentOccurrences = [...fixedOccurrences, ...placed, candidate.occurrence];
+      if (getTeacherRuleViolation(candidate.occurrence, currentOccurrences, candidate.dayKey, candidate.start, candidate.start + duration)
+        || findTeacherConflicts([...placed, candidate.occurrence]).some((conflict) => conflict.occurrenceIds.includes(candidate.occurrence.id))) continue;
+      placed.push(candidate.occurrence);
+      if (placeNext(index + 1)) return true;
+      placed.pop();
+    }
+    return false;
+  }
+
+  if (!placeNext(0)) {
+    const reason = searchSteps >= searchLimit
+      ? "The search reached its limit before finding a safe timetable. Narrow the available subject periods and try again."
+      : "No conflict-free timetable could be found. Review teacher availability, subject periods, and fixed study-group times.";
+    return { error: reason };
+  }
+  const allOccurrences = [...fixedOccurrences, ...placed];
+  if (findTeacherConflicts(allOccurrences).length || findClassroomConflicts(allOccurrences).length
+    || findSubjectPeriodConflicts(allOccurrences).length) {
+    return { error: "The generated timetable did not pass the final conflict check. No changes were applied." };
+  }
+
+  return {
+    placements: placed.map((occurrence) => ({
+      itemId: occurrence.item.id,
+      sourceDayKey: occurrence.sourceDayKey,
+      day: occurrence.dayKey,
+      start: occurrence.start,
+    })),
+  };
+}
+
+function renderGenerationPreview(placements) {
+  const sortedPlacements = [...placements].sort((first, second) => {
+    const firstItemIndex = scheduleItems.findIndex((item) => item.id === first.itemId);
+    const secondItemIndex = scheduleItems.findIndex((item) => item.id === second.itemId);
+    return firstItemIndex - secondItemIndex
+      || days.findIndex((day) => day.key === first.sourceDayKey) - days.findIndex((day) => day.key === second.sourceDayKey);
+  });
+  generationSummary.textContent = `A conflict-free recurring layout was found for ${placements.length} class meetings. Review the proposed times before applying.`;
+  generationPreviewList.replaceChildren(...sortedPlacements.map((placement) => {
+    const item = scheduleItems.find((entry) => entry.id === placement.itemId);
+    const current = getWeeklyPlacement(placement.itemId, placement.sourceDayKey);
+    const currentDay = current?.day || placement.sourceDayKey;
+    const currentStart = current?.start || item.start;
+    const duration = toMinutes(item.end) - toMinutes(item.start);
+    const row = document.createElement("li");
+    const subject = document.createElement("strong");
+    subject.textContent = `${item.code} · ${item.name}`;
+    const time = document.createElement("span");
+    time.textContent = `Current: ${days.find((day) => day.key === currentDay).short} ${formatTime(currentStart)} → New: ${days.find((day) => day.key === placement.day).short} ${formatTime(placement.start)}–${formatTime(formatClock(toMinutes(placement.start) + duration))}`;
+    row.append(subject, time);
+    return row;
+  }));
+  generationError.hidden = true;
+  generationError.textContent = "";
+}
+
+function openGenerationPreview() {
+  const result = findGeneratedTimetable();
+  if (result.error) {
+    showScheduleFeedback(result.error, "error");
+    return;
+  }
+  pendingWeeklyPlacements = result.placements;
+  renderGenerationPreview(pendingWeeklyPlacements);
+  generationDialog.showModal();
+}
+
+function applyGeneratedTimetable() {
+  if (!pendingWeeklyPlacements) return;
+  const placementCount = pendingWeeklyPlacements.length;
+  if (!persistScheduleState(scheduleOverrides, pendingWeeklyPlacements, "The generated timetable could not be saved in your browser.")) {
+    generationError.textContent = "The generated timetable could not be saved. Your current timetable is unchanged.";
+    generationError.hidden = false;
+    return;
+  }
+  pendingWeeklyPlacements = null;
+  generationDialog.close();
+  renderTimetable();
+  showScheduleFeedback(`Generated timetable applied to ${placementCount} class meetings. One-off changes were preserved.`, "success");
 }
 
 function moveOccurrence(occurrenceId, targetDayKey, requestedStart) {
@@ -470,17 +708,13 @@ function moveOccurrence(occurrenceId, targetDayKey, requestedStart) {
   }
 
   const nextOverrides = scheduleOverrides.filter((entry) => entry.occurrenceId !== occurrenceId);
-  if (targetDayKey !== occurrence.sourceDayKey || start !== toMinutes(occurrence.item.start)) {
+  const basePlacement = getWeeklyPlacement(occurrence.item.id, occurrence.sourceDayKey);
+  const baseDay = basePlacement?.day || occurrence.sourceDayKey;
+  const baseStart = basePlacement?.start || occurrence.item.start;
+  if (targetDayKey !== baseDay || start !== toMinutes(baseStart)) {
     nextOverrides.push({ occurrenceId, day: targetDayKey, start: formatClock(start) });
   }
-  try {
-    window.localStorage.setItem(storageKey, JSON.stringify({ version: 1, overrides: nextOverrides }));
-  } catch (error) {
-    console.error("Could not save timetable changes.", error);
-    showScheduleFeedback("This timetable change could not be saved in your browser.", "error");
-    return false;
-  }
-  scheduleOverrides = nextOverrides;
+  if (!persistScheduleState(nextOverrides, weeklyPlacements, "This timetable change could not be saved in your browser.")) return false;
   selectedOccurrenceId = occurrenceId;
   renderTimetable();
   showScheduleFeedback(`${occurrence.item.name} moved to ${days.find((day) => day.key === targetDayKey).label} at ${formatTime(formatClock(start))}.`, "success");
@@ -773,6 +1007,13 @@ document.querySelector("#next-week").addEventListener("click", () => {
 document.querySelector("#current-week").addEventListener("click", () => {
   weekStart = new Date(currentMonday);
   renderTimetable();
+});
+
+document.querySelector("#generate-timetable").addEventListener("click", openGenerationPreview);
+document.querySelector("#apply-generated-timetable").addEventListener("click", applyGeneratedTimetable);
+generationDialog.addEventListener("close", () => {
+  pendingWeeklyPlacements = null;
+  generationError.hidden = true;
 });
 
 loadScheduleOverrides();

@@ -94,6 +94,136 @@
   font-size: 9px;
 }
 
+.timetable-panel-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.timetable-generate-button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: #705bc6;
+  color: #fff;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .16s ease, transform .16s ease;
+}
+
+.timetable-generate-button:hover {
+  background: #5f4ab5;
+  transform: translateY(-1px);
+}
+
+.timetable-generate-button:focus-visible,
+.generation-cancel-button:focus-visible {
+  outline: 2px solid #8068dc;
+  outline-offset: 2px;
+}
+
+.timetable-generation-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: min(88vh, 680px);
+  overflow: auto;
+  padding: 25px;
+  border: 1px solid #eceaf4;
+  border-radius: 14px;
+  background: #fff;
+  color: #46465b;
+  box-shadow: 0 22px 70px rgb(34 29 71 / 22%);
+}
+
+.timetable-generation-dialog::backdrop {
+  background: rgb(36 33 58 / 42%);
+}
+
+.timetable-generation-dialog .eyebrow {
+  margin: 0 0 7px;
+  color: #8068dc;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .8px;
+}
+
+.timetable-generation-dialog h2 {
+  margin: 0;
+  color: #36374d;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.generation-summary,
+.generation-preview-note {
+  margin: 10px 0;
+  color: #7f8092;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.generation-preview-list {
+  display: grid;
+  gap: 6px;
+  max-height: 42vh;
+  overflow: auto;
+  margin: 14px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.generation-preview-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 10px;
+  border: 1px solid #eeedf4;
+  border-radius: 8px;
+  background: #faf9fd;
+  font-size: 10px;
+}
+
+.generation-preview-list strong {
+  color: #4a4960;
+}
+
+.generation-preview-list span {
+  color: #7060ba;
+  text-align: right;
+}
+
+.generation-error {
+  margin: 10px 0;
+  color: #b7615b;
+  font-size: 10px;
+}
+
+.generation-error[hidden] {
+  display: none;
+}
+
+.generation-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 9px;
+  margin-top: 16px;
+}
+
+.generation-cancel-button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #e8e7f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #66667a;
+  font: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 .timetable-feedback {
   margin: -2px 0 11px;
   padding: 8px 10px;
@@ -567,6 +697,11 @@
   .timetable-panel-heading {
     flex-wrap: wrap;
     gap: 10px;
+  }
+
+  .timetable-panel-actions {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .timetable-legend {
