@@ -5,5 +5,6 @@ A lightweight campus planner built with HTML, CSS, and JavaScript.
 - Open `index.html` for the student dashboard.
 - Open `buildings.html` to browse campus buildings, filter classrooms, view room details, and create, edit, or delete rooms.
 - Open `teachers.html` to browse teacher profiles, search departments, and view weekly office-hour availability.
+- Open `subjects.html` to browse the subject catalog, filter by department, and add, edit, or delete subjects.
 - Open `groups.html` to browse student groups and class sections, manage memberships and enrollment, and add new listings.
-- Classroom, group, membership, and section changes are saved in the browser so they remain available after reload.
+- Classroom, subject, group, membership, and section changes are saved in the browser so they remain available after reload.
